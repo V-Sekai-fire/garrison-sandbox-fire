@@ -29,7 +29,7 @@
           cmake ninja pkg-config git which dotnet-sdk_9 doctest
           (python3.withPackages (ps: [ ps.jinja2 ps.markupsafe ps.build ps.wheel ps.setuptools ]))
         ];
-        buildInputs = with pkgs; [ openssl lz4 zlib jemalloc ];
+        buildInputs = with pkgs; [ openssl lz4 zlib jemalloc boost189 ];
         DOTNET_CLI_TELEMETRY_OPTOUT = "1";
         DOTNET_NOLOGO = "1";
         DOTNET_SKIP_FIRST_TIME_EXPERIENCE = "1";

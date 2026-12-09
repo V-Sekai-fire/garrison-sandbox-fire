@@ -83,7 +83,7 @@
         packages = [
           pkgs.cmake pkgs.ninja pkgs.patchelf pkgs.git pkgs.which
           pkgs.dotnet-sdk_9
-          pkgs.openssl-dev pkgs.lz4-dev pkgs.zlib-dev pkgs.jemalloc-dev pkgs.gbenchmark
+          pkgs.openssl.dev pkgs.lz4.dev pkgs.zlib.dev pkgs.jemalloc pkgs.gbenchmark
           pkgs.python3
           (pkgs.python3.withPackages (ps: [ ps.jinja2 ps.markupsafe ps.build ps.wheel ps.setuptools ]))
         ];

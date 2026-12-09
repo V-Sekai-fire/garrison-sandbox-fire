@@ -9,7 +9,7 @@
       pkgs = nixpkgs.legacyPackages.${system};
       v = "8.0.1";
       # apple/foundationdb tag 8.0.1
-      sha = "9aaa93799b2b897c518ce6ffc91d8ed129c9a6d4";
+      sha = "19e95068c646dd8cbbdd0afaf410bd58641c280bebb78c3bb8f1fb5757604914";
 
       # dep tarballs pinned for hermetic cmake (FDB 8.0 fetches these; rewrite to file://)
       boostTar  = pkgs.boost189.src;
@@ -22,11 +22,11 @@
         pname = "foundationdb-apple";
         version = v;
         src = pkgs.fetchurl {
-          url = "https://github.com/apple/foundationdb/archive/v${v}.tar.gz";
+          url = "https://github.com/apple/foundationdb/archive/${v}.tar.gz";
           sha256 = "${sha}";
         };
         nativeBuildInputs = with pkgs; [
-          cmake ninja pkg-config git which dotnet-sdk_9
+          cmake ninja pkg-config git which dotnet-sdk_9 doctest
           (python3.withPackages (ps: [ ps.jinja2 ps.markupsafe ps.build ps.wheel ps.setuptools ]))
         ];
         buildInputs = with pkgs; [ openssl lz4 zlib jemalloc ];
@@ -48,6 +48,8 @@
           "-DWITH_ROCKSDB=OFF"
           "-DWITH_SWIFT=OFF"
           "-DBUILD_TESTING=OFF"
+          "-DWITH_DOCUMENTATION=OFF"
+          "-DBUILD_DOCUMENTATION=OFF"
           "-DWITH_PYTHON_BINDING=OFF"
           "-DWITH_JAVA_BINDING=OFF"
           "-DWITH_GO_BINDING=OFF"

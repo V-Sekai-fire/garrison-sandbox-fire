@@ -69,8 +69,15 @@ A single C++ binary `tools/vsirel_diagrams.cpp`:
 | event/onStart           | `run [n] (q1, q2, ...)` or `on start` |
 | math/unify              | `a == b` (guard)             |
 | math/eq                 | `a == b`                     |
-| math/add .. math/rem    | `a + b` .. `a % b`           |
-| math/lt, math/le        | `a < b`, `a <= b`            |
+| math/add        | `a + b`   |
+| math/sub        | `a - b`   |
+| math/mul        | `a * b`   |
+| math/div        | `a / b`   |
+| math/rem        | `a % b`   |
+| math/lt         | `a < b`   |
+| math/le         | `a <= b`  |
+| math/ge         | `a >= b`  |
+| math/gt         | `a > b`   |
 | variable/set            | `v := e`                     |
 | variable/get            | `v`                          |
 | variable/fresh          | `fresh (v1, v2, ...)`        |

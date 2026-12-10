@@ -84,9 +84,9 @@ plan, not the text form. This table is only what the compiler actually emits.
 | variable/get | `v` |
 | variable/fresh | `fresh (v1, v2, ...)` |
 | flow/choose | `conde` (arms = alternatives) |
-| flow/branch | `if c | then-arm | else-arm` |
+| flow/branch | `if c \| then-arm \| else-arm` |
 | flow/while | `while c: body` |
-| flow/switch | `switch c | n: arm | else: ...` |
+| flow/switch | `switch c \| n: arm \| else: ...` |
 | debug/log | `log("msg {v}")` |
 | type/pair | `(first, rest)` |
 Any KHR op not in the table prints literally by name (KHR ops keep their

@@ -61,33 +61,34 @@ A single C++ binary `tools/vsirel_diagrams.cpp`:
      shape-layer + text-layer + opacity/scale keyframes per node for draw-in.
 
 ## Label mapping (KHR op -> vsirel text form)
-
-| KHR op                  | vsirel label                 |
-|-------------------------|------------------------------|
-| event/receive           | `relation NAME(p1, p2, ...)`|
-| relation/call           | `NAME(a, b, c)`              |
-| event/onStart           | `run [n] (q1, q2, ...)` or `on start` |
-| math/unify              | `a == b` (guard)             |
-| math/eq                 | `a == b`                     |
-| math/add        | `a + b`   |
-| math/sub        | `a - b`   |
-| math/mul        | `a * b`   |
-| math/div        | `a / b`   |
-| math/rem        | `a % b`   |
-| math/lt         | `a < b`   |
-| math/le         | `a <= b`  |
-| math/ge         | `a >= b`  |
-| math/gt         | `a > b`   |
-| variable/set            | `v := e`                     |
-| variable/get            | `v`                          |
-| variable/fresh          | `fresh (v1, v2, ...)`        |
-| flow/choose             | `conde` (arms = alternatives)|
-| flow/branch             | `if c | then-arm | else-arm` |
-| flow/while              | `while c: body`              |
-| flow/switch             | `switch c | n: arm | ...`    |
-| debug/log               | `log("msg {v}")`             |
-| type/pair               | `(first, rest)`              |
-
+The text form is a strict subset of KHR: the compiler only emits
+`math/eq`, `math/lt`, `math/le`, `math/add/sub/mul/div/rem` from expressions,
+and `math/unify` + `flow/branch` from the goal-level guard `a == b`. The full
+KHR math surface (bitwise, `neg`, `abs`, `clamp`, `ge`, `gt`) is the README
+plan, not the text form. This table is only what the compiler actually emits.
+| KHR op | vsirel text form |
+|---|---|
+| event/receive | `relation NAME(p1, p2, ...)` |
+| relation/call | `NAME(a, b, c)` |
+| event/onStart | `run [n] (q1, q2, ...)` or `on start` |
+| math/unify | `a == b` (guard: unify then `flow/branch`, false -> fail) |
+| math/eq | `a == b` |
+| math/lt | `a < b` |
+| math/le | `a <= b` |
+| math/add | `a + b` |
+| math/sub | `a - b` |
+| math/mul | `a * b` |
+| math/div | `a / b` |
+| math/rem | `a % b` |
+| variable/set | `v := e` |
+| variable/get | `v` |
+| variable/fresh | `fresh (v1, v2, ...)` |
+| flow/choose | `conde` (arms = alternatives) |
+| flow/branch | `if c | then-arm | else-arm` |
+| flow/while | `while c: body` |
+| flow/switch | `switch c | n: arm | else: ...` |
+| debug/log | `log("msg {v}")` |
+| type/pair | `(first, rest)` |
 Any KHR op not in the table prints literally by name (KHR ops keep their
 meaning per the extension compatibility profile).
 

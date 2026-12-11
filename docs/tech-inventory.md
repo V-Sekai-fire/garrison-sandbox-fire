@@ -5,13 +5,16 @@ written, and its state on 2026-12-11. The sources are `docs/DESIGN.md`,
 RFD66606-6001 to 6006, `docs/todo.md`, the spikes in `docs/spike/` and the
 open spike 6010 (PR #2).
 
+Settled on 2026-12-11: no subdivision and no quads, so OpenUSD leaves the plan;
+the source is vsrel ground facts; the shipped format is glTF 2.0 (6002).
+
 State:
 
 - **In the tree**: built by `build.sh` and run by `run.sh` today.
 - **Spike**: code or a document under `docs/spike/`. `build.sh` does not build
   it.
 - **Planned**: written in an RFD only. No code.
-- **To drop**: `docs/todo.md` says to remove it.
+- **Dropped**: removed from the plan; the row says which RFD removed it.
 
 Measured: the entry as it is today, Tidepool's server unchanged, passes
 `tide-bot --mode check --terrain terrain.txt` 25 of 25 (200 players, 120 s,
@@ -53,7 +56,7 @@ this inventory that is not "In the tree".
 | hidama-flowrv | Deterministic RV64GC interpreter for guests; `IIoDriver` seam | 6005, 6010, spike 6008 | Spike (subrepo) |
 | hidama-island | Netphys layer (key inventory) | spike 6008 | Spike (subrepo) |
 | hidama-logic-store | NetphysTxn concept, tuple codec, `Sha256.h` | spike 6008 | Spike (subrepo) |
-| hidama-logic-language (vsrel/vsirel, KanrenSlang) | Relational logic guest; a resident vsirel host over FDB | spike 6010 | Spike (subrepo; host not written) |
+| hidama-logic-language (vsrel/vsirel, KanrenSlang) | Relational logic guest: the codec library (6002); a resident vsirel host over FDB | 6002, 6005, spike 6010 | Spike (subrepo; host not written) |
 | MuJoCo resident guest (`mjc_world_guest.elf`) | The physics guest `netphysd` already serves | spike 6010 | Spike (in netphysd) |
 | asmjit (on by default, x86_64) | Native digest gate: bit-identical to the compiled build and not slower | 6005 | Planned |
 | sealNetphysd check | `netphysd` closure has no fdbserver internals | 6005 | Planned |
@@ -71,13 +74,14 @@ this inventory that is not "In the tree".
 
 | Technology | Role | Source | State |
 | --- | --- | --- | --- |
-| Parametric source JSON | The document a player edits (character, prop) | 6002 | Planned |
-| solidcraft (`interactor-solidcraft-guest`, RV64GC) | CAD tessellator for bodies and props | 6002, 6005 | Planned |
-| OpenUSD (`repository-openusd` guest, USDZ) | Internal subd/quad and skinning stage | 6002, 6005 | To drop (`todo.md`) |
-| glTF 2.1 | The only shipped mesh format | 6002 | Planned |
+| vsrel ground facts | The source a player edits (character, prop), stored as `edb` rows | 6002 | Planned |
+| vsrel codec library | Fixed rules: check the facts, derive the rest, answer the part list | 6002 | Planned |
+| solidcraft (`interactor-solidcraft-guest`, RV64GC) | CAD tessellator for each part; smoothness from tolerance and fillets | 6002, 6005 | Planned (guest exposes 4 kinds) |
+| OpenUSD (`repository-openusd` guest, USDZ) | Was the subd/quad and skinning stage | 6002, 6005 | Dropped (6002: no subdivision, no quads) |
+| glTF 2.0, rigid parts | The only shipped mesh format: triangles, one node a part | 6002 | Planned |
 | Lottie | Vector materials and the ability sigil badge | 6001, 6002 | Planned (spike favicon renders Lottie) |
 | basis_universal (KTX2) | Every raster texture | 6002 | Planned (spike uses basis) |
-| sha256 content ids | Source, dist, lottie and bake ids stored in FDB | 6002 | Planned |
+| sha256 content ids | Source (canonical facts), library, dist, lottie and bake ids stored in FDB | 6002 | Planned |
 | int64 micrometre positions | Global range in the codec and client | 6002, 6006 | Planned |
 
 ## Client
@@ -106,8 +110,6 @@ this inventory that is not "In the tree".
 
 ## Conflicts to settle
 
-1. OpenUSD: 6002 and 6005 build the subd/quad stage in OpenUSD, and
-   `todo.md` says to drop it. Nothing replaces it in the plan yet.
 1. Godot version: 6005 pins 4.8.3-stable, and 6006 says 4.8-rc3.
 1. Transport: 6006 keeps the challenge's WebSocket bridge, and spike 6008
    uses WebTransport. The bots speak UDP either way.
@@ -119,7 +121,5 @@ this inventory that is not "In the tree".
    Not checked against the rules yet.
 1. Per-tick FDB commit at 20 Hz on the player path: no measurement of commit
    latency against the 50 ms tick exists.
-1. glTF 2.1: not checked that a published glTF 2.1 specification exists.
-   glTF 2.0 is the version in use elsewhere.
 1. Godot double-precision web template: not checked that a stock template
    exists; it may need a custom export template build.

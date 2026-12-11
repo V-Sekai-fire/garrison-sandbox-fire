@@ -11,7 +11,7 @@ a pass means the check can tell. A level with variance runs 8 seeds; regret is
 
 Order: the unknowns that can stop the plan first.
 
-- [ ] **L1 FDB on a clean box.** In a fresh `ubuntu:24.04` container,
+- [x] **L1 FDB on a clean box.** In a fresh `ubuntu:24.04` container,
   an install script as root downloads Apple's official
   `foundationdb-clients_8.0.1-1_amd64.deb` and
   `foundationdb-server_8.0.1-1_amd64.deb` from the GitHub release, installs
@@ -19,6 +19,13 @@ Order: the unknowns that can stop the plan first.
   says the database is available within 120 s of the install ending, with no
   prompt. Planted lane: a release URL that does not exist must make the script
   fail. One run (no seed variance).
+  Result: **pass**. `tools/validate/l1_clean_box.sh` on the desk with podman:
+  the packages installed as root with no prompt, `fdbserver --version` said
+  `FoundationDB 8.0 (v8.0.1)`, and the database was available at the first
+  `status` after the install (0 s). The planted lane failed: curl exit 22, a
+  404 on the missing release. The install took 27 s for both lanes together.
+  Not measured: the official box (systemd starts the service there; the
+  container starts `fdbmonitor`).
 - [ ] **L2 FDB commit at 20 Hz.** One transaction a tick that sets one row a
   player (32-byte key, 64-byte value), committed every 50 ms for 400 ticks.
   Levels: 200, 1,000 and 5,000 players. Seeds 1 to 8 draw the keys and values.
@@ -36,11 +43,19 @@ Order: the unknowns that can stop the plan first.
   Seeds: `HOTSPOT_SEED` 1 to 8. Success of a seed: a reply frame arrives within
   2 s. Planted lane: the bridge pointed at a closed UDP port must give no
   reply.
-- [ ] **L5 Godot loads glTF 2.1.** Godot 4.8 (the desk's linux editor build,
-  headless) loads a glTF whose `asset.version` is `"2.1"`, with `KHR_brep` in
-  `extensionsUsed`. Success: `GLTFDocument.append_from_file` returns `OK` and
-  the scene has the one mesh. Planted lane: `KHR_brep` in `extensionsRequired`
-  must fail to load. One run.
+- [x] **L5 Godot loads glTF 2.1.** Withdrawn before its run: the Godot client
+  left the plan (6006), so nothing in the plan loads glTF in Godot. As written:
+  Godot 4.8 (the desk's linux editor build, headless) loads a glTF whose
+  `asset.version` is `"2.1"`, with `KHR_brep` in `extensionsUsed`; success,
+  `GLTFDocument.append_from_file` returns `OK` with the one mesh; planted lane,
+  `KHR_brep` in `extensionsRequired` must fail to load.
+- [ ] **L6 Lottie frame time** (added before its run). The browser client's
+  frame cache: N units on a 1280x720 canvas, each showing one of 8 animated
+  Lottie files (lottie-web canvas renderer), its frame from the tick. Levels:
+  N = 100, 500 and 1,000. Seeds 1 to 8 place the units and pick their
+  animations. Success of a seed: over 600 frames in headless Chromium, frame
+  time p99 at most 16.7 ms. Planted lane: one live lottie-web player a unit
+  (no cache) must miss the budget at N = 500.
 
 Winner rule: not used this round (no competing players); each level passes or
 fails on its own.

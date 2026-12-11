@@ -116,10 +116,13 @@ this inventory that is not "In the tree".
 - [x] Remove OpenUSD (usd.elf) from the codec: one glTF 2.1 file is the
   archive and the shipped asset (6002, 6005).
 
-### Parked
+### Archived for salvage
 
-- [ ] WebTransport and QUIC: hidama-wt (picoquic, picotls), fz_quic, and spike
-  6008's WebTransport client (`net/transport.mjs`).
+Archived until further notice; kept so their parts can be salvaged.
+
+- [ ] WebTransport and QUIC in the FoundationDB stack: hidama-wt (picoquic,
+  picotls), fz_quic, and spike 6008's WebTransport client
+  (`net/transport.mjs`).
 
 ### Conflicts to settle
 

@@ -34,6 +34,10 @@ when nothing has checked it.
 
 Removed items and open work are task lists under [Work](#work).
 
+Zones of control (AGENTS.md): Garrison controls `web/` and the server. The bots
+and the challenge's harness are the challenge's. In the two zones Rust and Node
+are blocklisted, except for baking.
+
 Measured: the entry as it is today, Tidepool's server unchanged, passes
 `tide-bot --mode check --terrain terrain.txt` 25 of 25 (200 players, 120 s,
 `HOTSPOT_SEED=42`, a desk, not the official box). Not measured: anything in
@@ -149,6 +153,10 @@ Archived until further notice; kept so their parts can be salvaged.
 
 ### Open work
 
+- [ ] Replace Tidepool's Rust server (`tide-server`, tokio, mio, rayon, serde)
+  with the FoundationDB layer (6003): Rust is blocklisted in the server.
+- [ ] Keep Node out of `web/` at run time: ThorVG's webcanvas and the vsrel
+  WebAssembly are baked by `build.sh`; the page runs them without Node.
 - [ ] Respike the FDB layer demo on plain UDP: the server as a FoundationDB
   layer on the challenge's ports, without WebTransport or QUIC.
 

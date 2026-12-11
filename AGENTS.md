@@ -27,6 +27,13 @@ and push. Never edit that folder in mmo-server-challenge. The entry is submitted
 by a PR from that fork to arjaythedev/mmo-server-challenge. The deadline is
 2026-12-26.
 
+### Zones of control
+
+Garrison controls two things: the public web folder (`web/`) and the server.
+The bots and the challenge's harness (`tide-bot`, `crates/bridge`, CI) are the
+challenge's, not ours. In the two zones, Rust and Node are blocklisted, except
+for baking: a build-time bake tool may use them, nothing that runs may.
+
 ### Challenge rules that bind this tree
 
 The challenge README and `docs/CORE.md` there are the rules (v1, frozen). The

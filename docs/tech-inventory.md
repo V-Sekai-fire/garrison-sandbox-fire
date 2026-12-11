@@ -5,8 +5,9 @@ written, and its state on 2026-12-11. The sources are `docs/DESIGN.md`,
 RFD66606-6001 to 6006, `docs/todo.md`, the spikes in `docs/spike/` and the
 open spike 6010 (PR #2).
 
-Settled on 2026-12-11: no subdivision and no quads, so OpenUSD leaves the plan;
-the source is vsrel ground facts; the shipped format is glTF 2.0 (6002).
+Settled on 2026-12-11: no subdivision and no quads; the source is vsrel ground
+facts; OpenUSD stays as the canonical archive, written through usd.elf; the
+shipped format is glTF 2.0 (6002).
 
 State:
 
@@ -14,7 +15,7 @@ State:
 - **Spike**: code or a document under `docs/spike/`. `build.sh` does not build
   it.
 - **Planned**: written in an RFD only. No code.
-- **Dropped**: removed from the plan; the row says which RFD removed it.
+- **Released**: a built artifact exists, but Garrison does not use it yet.
 
 Measured: the entry as it is today, Tidepool's server unchanged, passes
 `tide-bot --mode check --terrain terrain.txt` 25 of 25 (200 players, 120 s,
@@ -77,7 +78,7 @@ this inventory that is not "In the tree".
 | vsrel ground facts | The source a player edits (character, prop), stored as `edb` rows | 6002 | Planned |
 | vsrel codec library | Fixed rules: check the facts, derive the rest, answer the part list | 6002 | Planned |
 | solidcraft (`interactor-solidcraft-guest`, RV64GC) | CAD tessellator for each part; smoothness from tolerance and fillets | 6002, 6005 | Planned (guest exposes 4 kinds) |
-| OpenUSD (`repository-openusd` guest, USDZ) | Was the subd/quad and skinning stage | 6002, 6005 | Dropped (6002: no subdivision, no quads) |
+| OpenUSD via usd.elf (`interactor-usd-guest`, OpenUSD 26.05, RV64) | Canonical archive: one `.usdz` a bake, one prim a part; no subdivision | 6002, 6005 | Released (`v20261117-double.1`); authoring this layer not measured |
 | glTF 2.0, rigid parts | The only shipped mesh format: triangles, one node a part | 6002 | Planned |
 | Lottie | Vector materials and the ability sigil badge | 6001, 6002 | Planned (spike favicon renders Lottie) |
 | basis_universal (KTX2) | Every raster texture | 6002 | Planned (spike uses basis) |

@@ -79,10 +79,11 @@ this inventory that is not "In the tree".
 
 ## Network transport
 
+Plain UDP, the frozen-core wire: the only transport into the server.
+
 | Technology | Role | Source | State | Validated |
 | --- | --- | --- | --- | --- |
 | UDP, ports `PORT..PORT+15` | The server's only transport: the FDB layer binds them; bots and the bridge connect | 6003, challenge `docs/CORE.md` | In the tree (Tidepool's server) | ✅ |
-| `crates/bridge` (WebSocket `/ws` to UDP), hosted by the challenge | The browser path: serves `web/`, proxies frames to the FDB layer | 6006, challenge README | In the tree (Tidepool) | |
 
 ## Asset codec
 
@@ -104,6 +105,7 @@ this inventory that is not "In the tree".
 | Technology | Role | Source | State | Validated |
 | --- | --- | --- | --- | --- |
 | Plain JS canvas client (`web/`) | Tidepool's browser client | `web/` | In the tree | |
+| `crates/bridge` (WebSocket `/ws` to UDP), hosted by the challenge | The challenge's browser path: serves `web/`, proxies WebSocket frames to the FDB layer's UDP | 6006, challenge README | In the tree (Tidepool) | |
 | Godot 4.8 web template, precision=double, WebGL2, no threads | The planned client | 6005, 6006 | Planned | |
 | Godot desktop | WASD and mouse play | 6006 | Planned | |
 | WebXR (`immersive-vr`, `local-floor`), Steam Frame | Headset play | 6006 | Planned (spike has an XR stand-in) | |

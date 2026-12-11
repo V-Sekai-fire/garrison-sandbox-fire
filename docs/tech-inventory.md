@@ -109,7 +109,9 @@ Plain UDP, the frozen-core wire: the only transport into the server.
 | Plain JS canvas client (`web/`) | Tidepool's browser client | `web/` | In the tree | |
 | `crates/bridge` (WebSocket `/ws` to UDP), hosted by the challenge | The challenge's browser path: serves `web/`, proxies WebSocket frames to the FDB layer's UDP | 6006, challenge README | In the tree (Tidepool) | |
 | Animated Lottie art | Every piece of 2D art: units, vehicles, the Remnant, buildings, POI, sigils, HUD | 6006 | Planned | |
-| lottie-web (Airbnb, MIT, canvas renderer) | Draws the Lottie art; a frame cache blits each (animation, frame) once drawn | 6006 | Planned | |
+| ThorVG webcanvas (MIT, WebAssembly) | Draws the Lottie art; a frame cache blits each (animation, frame) once drawn | 6006 | Planned (hidama-logic-language's diagrams page uses it) | |
+| vsrel runtime in the page (Lean, slangc C++, Emscripten) | Picks each unit's animation and frame from its state and the tick | 6006 | Planned | |
+| Emscripten | Builds the vsrel runtime to WebAssembly in `build.sh` | 6006 | Planned | |
 | Vehicle Lottie animations | Client-side bank, climb and glide for flight, chosen from the 2D heading | 6003, 6004, 6006 | Planned (`todo.md`: restore flight sim) | |
 
 ## Contracts, build and docs

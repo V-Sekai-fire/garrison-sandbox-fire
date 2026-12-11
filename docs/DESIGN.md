@@ -125,9 +125,10 @@ benefit lapses.
 
 The browser client is top-down 2D, and every piece of its art is an animated
 Lottie: the Countess and her folk, the dragons, the Remnant and her folk, the
-fortress, the Port, the five POI, the ability sigils and the HUD (6006). A
-unit's animation follows its state (walk, use, fly, bank, idle), so the same
-state shows the same frame on every client.
+fortress, the Port, the five POI, the ability sigils and the HUD (6006). ThorVG
+draws them; vsrel relations pick each unit's animation and frame from its state
+(walk, use, fly, bank, idle), so the same state shows the same frame on every
+client.
 
 ## Why original
 

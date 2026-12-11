@@ -108,10 +108,9 @@ Plain UDP, the frozen-core wire: the only transport into the server.
 | --- | --- | --- | --- | --- |
 | Plain JS canvas client (`web/`) | Tidepool's browser client | `web/` | In the tree | |
 | `crates/bridge` (WebSocket `/ws` to UDP), hosted by the challenge | The challenge's browser path: serves `web/`, proxies WebSocket frames to the FDB layer's UDP | 6006, challenge README | In the tree (Tidepool) | |
-| Godot 4.8 web template, precision=double, WebGL2, no threads | The planned client | 6005, 6006 | Planned | |
-| Godot desktop | WASD and mouse play | 6006 | Planned | |
-| WebXR (`immersive-vr`, `local-floor`), Steam Frame | Headset play | 6006 | Planned | |
-| Existing Godot animation math | Client-side bank, climb and glide for flight | 6003, 6004 | Planned (`todo.md`: restore flight sim) | |
+| Animated Lottie art | Every piece of 2D art: units, vehicles, the Remnant, buildings, POI, sigils, HUD | 6006 | Planned | |
+| lottie-web (Airbnb, MIT, canvas renderer) | Draws the Lottie art; a frame cache blits each (animation, frame) once drawn | 6006 | Planned | |
+| Vehicle Lottie animations | Client-side bank, climb and glide for flight, chosen from the 2D heading | 6003, 6004, 6006 | Planned (`todo.md`: restore flight sim) | |
 
 ## Contracts, build and docs
 
@@ -128,6 +127,9 @@ Plain UDP, the frozen-core wire: the only transport into the server.
 
 ### Removed from the plan
 
+- [x] Remove the Godot web client (4.8 web template, precision=double) and
+  Godot desktop: the browser client is plain JS with animated Lottie art
+  (6006).
 - [x] Remove spike 6008 (`docs/spike/6008-fdb-demo`) from this tree: archived
   at tag `archive/webtransport-quic`.
 - [x] Remove OpenUSD (usd.elf) from the codec: one glTF 2.1 file is the
@@ -150,7 +152,6 @@ Archived until further notice; kept so their parts can be salvaged.
 
 ### Conflicts to settle
 
-- [ ] Godot version: 6005 pins 4.8.3-stable, and 6006 says 4.8-rc3.
 - [ ] FDB version: 6005 uses 8.0.1. Spike 6010 measured
   7.4.10 (system) and 7.3.82 (fork) on this desk, not 8.0.1.
 - [ ] FDB on the box: `build.sh` has 10 minutes and the box starts clean. A
@@ -159,7 +160,9 @@ Archived until further notice; kept so their parts can be salvaged.
   against the rules.
 - [ ] Per-tick FDB commit at 20 Hz on the player path: measure commit latency
   against the 50 ms tick.
-- [ ] Godot double-precision web template: check that a stock template exists,
-  or plan a custom export template build.
 - [ ] glTF 2.1 is a draft and `KHR_brep` a proposal; both can change before
-  the 2026-12-26 deadline. Check that Godot 4.8 loads a glTF 2.1 file.
+  the 2026-12-26 deadline.
+- [ ] The codec (6002) bakes glTF 2.1 meshes and the browser client draws
+  animated Lottie: decide how a character's facts become its Lottie art, and
+  what, if anything, draws the glTF.
+- [ ] WebXR: decide whether the browser client needs a headset mode.

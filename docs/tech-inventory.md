@@ -5,9 +5,10 @@ written, and its state on 2026-12-11. The sources are `docs/DESIGN.md`,
 RFD66606-6001 to 6006, `docs/todo.md`, the spikes in `docs/spike/` and the
 open spike 6010 (PR #2).
 
-Settled on 2026-12-11: no subdivision and no quads; the source is vsrel ground
-facts; OpenUSD stays as the canonical archive, written through usd.elf; the
-shipped format is glTF 2.0 (6002).
+Settled on 2026-12-11 (6002): the source is vsrel ground facts; hard parts
+come from solidcraft, soft parts are cages refined by OpenSubdiv; one glTF 2.1
+file is the archive and the shipped asset, with `KHR_brep` for exact solids;
+no OpenUSD.
 
 State:
 
@@ -15,7 +16,7 @@ State:
 - **Spike**: code or a document under `docs/spike/`. `build.sh` does not build
   it.
 - **Planned**: written in an RFD only. No code.
-- **Released**: a built artifact exists, but Garrison does not use it yet.
+- **Dropped**: removed from the plan; the row says which RFD removed it.
 
 Measured: the entry as it is today, Tidepool's server unchanged, passes
 `tide-bot --mode check --terrain terrain.txt` 25 of 25 (200 players, 120 s,
@@ -77,9 +78,11 @@ this inventory that is not "In the tree".
 | --- | --- | --- | --- |
 | vsrel ground facts | The source a player edits (character, prop), stored as `edb` rows | 6002 | Planned |
 | vsrel codec library | Fixed rules: check the facts, derive the rest, answer the part list | 6002 | Planned |
-| solidcraft (`interactor-solidcraft-guest`, RV64GC) | CAD tessellator for each part; smoothness from tolerance and fillets | 6002, 6005 | Planned (guest exposes 4 kinds) |
-| OpenUSD via usd.elf (`interactor-usd-guest`, OpenUSD 26.05, RV64) | Canonical archive: one `.usdz` a bake, one prim a part; no subdivision | 6002, 6005 | Released (`v20261117-double.1`); authoring this layer not measured |
-| glTF 2.0, rigid parts | The only shipped mesh format: triangles, one node a part | 6002 | Planned |
+| solidcraft (`interactor-solidcraft-guest`, RV64GC) | Hard parts: exact solids and their triangles | 6002, 6005 | Planned (guest exposes 4 kinds) |
+| OpenUSD (usd.elf, `interactor-usd-guest`) | Was the subdivision stage, then the archive | 6002, 6005 | Dropped (6002: glTF 2.1 is the archive) |
+| glTF 2.1 (Khronos draft, not ratified) | Archive and shipped asset: one node a part, triangles for each | 6002 | Planned |
+| `KHR_brep` (proposal, KhronosGroup/glTF#2763) | Exact solids of hard parts beside their triangles | 6002 | Planned |
+| OpenSubdiv v3.8.0 (CPU `Far`, `Bfr`) | Refines soft-part Catmull-Clark cages at bake time; interpolates skin weights | 6002, 6005 | Planned |
 | Lottie | Vector materials and the ability sigil badge | 6001, 6002 | Planned (spike favicon renders Lottie) |
 | basis_universal (KTX2) | Every raster texture | 6002 | Planned (spike uses basis) |
 | sha256 content ids | Source (canonical facts), library, dist, lottie and bake ids stored in FDB | 6002 | Planned |
@@ -124,3 +127,5 @@ this inventory that is not "In the tree".
    latency against the 50 ms tick exists.
 1. Godot double-precision web template: not checked that a stock template
    exists; it may need a custom export template build.
+1. glTF 2.1 is a draft and `KHR_brep` a proposal; both can change before the
+   2026-12-26 deadline. Not checked that Godot 4.8 loads a glTF 2.1 file.

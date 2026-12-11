@@ -33,11 +33,18 @@ Order: the unknowns that can stop the plan first.
   commit over 50 ms. Planted lane: one transaction a row (each committed on its
   own) must fail at 1,000 players. Against the desk's FDB 7.4.10, one process,
   memory engine: not the official box, not 8.0.1.
-- [ ] **L3 FDB C ABI pairing.** A C program built against the installed
+- [x] **L3 FDB C ABI pairing.** A C program built against the installed
   `fdb_c.h` selects the library's own maximum API version, sets, reads back and
   clears a key. Success: the value read equals the value set. Planted lane:
   selecting an API version above the library's maximum must fail with an error
   code, not run. One run.
+  Result: **pass**. `tools/validate/l3_abi.c` against the desk's FDB 7.4.10
+  (API 740) and, in a clean `ubuntu:24.04` with L1's 8.0.1 install, against
+  8.0.1 (API 800): the value read back equal both times. The planted lane
+  failed both times with error 2203, "API version not supported" (API 800 on
+  7.4.10, API 999 on 8.0.1). Spike 6010's UNIMPLEMENTED abort came from a header
+  and library of different versions; a host that selects the library's own
+  maximum does not hit it.
 - [x] **L4 The bridge round trip.** Withdrawn before its run: the bridge is
   the challenge's harness, outside Garrison's zones of control (`web/` and the
   server, AGENTS.md). As written: `tide-bridge` in front of `tide-server`, a

@@ -46,10 +46,9 @@ with a dragon". Everything composes from these 6 frames.
 
 There is no RIDE op. A Countess's cell = the cell of the dragon she owns and is
 aboard. The server computes it; the client renders it. Flying is "own a dragon
-and
-be at its cell." The 3D _feel_ (banking, climb, tilt) is client-side (the dragon's
-Lottie animation); the server's authority is the dragon's 2D+stratum cell. No dragon, no
-flight; a dragon (level 2) is required for the long arcs.
+and be at its cell." The 3D _feel_ (banking, climb, tilt) is client-side (the
+dragon's Lottie animation); the server's authority is the dragon's 2D+stratum
+cell. No dragon, no flight; a dragon (level 2) is required for the long arcs.
 
 ## The 4 strata (frozen-core LAYER)
 

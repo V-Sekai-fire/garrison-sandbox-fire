@@ -54,7 +54,7 @@ this inventory that is not "In the tree".
 | FDB C ABI (`fdb_c.h`, `libfdb_c`) | The host's only link to FDB | 6005, 6010 | Spike (6010 is a document) |
 | fdbserver simulation | Deterministic local testing | 6005 | Planned |
 | Rows: home, port, player, unit, terrain, remnant, POI | The world state, keyed `(zone, kind, ...)` | 6003 | Planned |
-| hidama-netphysd (`netphysd`, `libnetphys`) | The referee host: FlowRV guest + FDB + UDP/WebTransport | 6005, spike 6008 | Spike (copy) |
+| hidama-netphysd (`netphysd`, `libnetphys`) | The server: a FoundationDB layer on the challenge's UDP ports, with a FlowRV guest | 6003, 6005, spike 6008 | Spike (copy) |
 | hidama-flowrv | Deterministic RV64GC interpreter for guests; `IIoDriver` seam | 6005, 6010, spike 6008 | Spike (subrepo) |
 | hidama-island | Netphys layer (key inventory) | spike 6008 | Spike (subrepo) |
 | hidama-logic-store | NetphysTxn concept, tuple codec, `Sha256.h` | spike 6008 | Spike (subrepo) |
@@ -67,10 +67,8 @@ this inventory that is not "In the tree".
 
 | Technology | Role | Source | State |
 | --- | --- | --- | --- |
-| WebSocket bridge (`/ws` to UDP) | The browser path the challenge uses | 6006 | In the tree (Tidepool) |
-| WebTransport (HTTP/3, QUIC datagrams) | The spike client's transport | spike 6008 `net/transport.mjs` | Spike |
-| hidama-wt (picoquic, picotls) | WebTransport server side | spike 6008 | Spike (subrepo) |
-| fz_quic | QUIC in the netphys sidecar | 6005 | Planned |
+| UDP, ports `PORT..PORT+15` | The server's only transport: the FDB layer binds them; bots and the bridge connect | 6003, challenge `docs/CORE.md` | In the tree (Tidepool's server) |
+| `crates/bridge` (WebSocket `/ws` to UDP), hosted by the challenge | The browser path: serves `web/`, proxies frames to the FDB layer | 6006, challenge README | In the tree (Tidepool) |
 
 ## Asset codec
 
@@ -118,11 +116,14 @@ this inventory that is not "In the tree".
 - [x] Remove OpenUSD (usd.elf) from the codec: one glTF 2.1 file is the
   archive and the shipped asset (6002, 6005).
 
+### Parked
+
+- [ ] WebTransport and QUIC: hidama-wt (picoquic, picotls), fz_quic, and spike
+  6008's WebTransport client (`net/transport.mjs`).
+
 ### Conflicts to settle
 
 - [ ] Godot version: 6005 pins 4.8.3-stable, and 6006 says 4.8-rc3.
-- [ ] Transport: 6006 keeps the challenge's WebSocket bridge, and spike 6008
-  uses WebTransport. The bots speak UDP either way.
 - [ ] FDB version: 6005 and the 6008 flake use 8.0.1. Spike 6010 measured
   7.4.10 (system) and 7.3.82 (fork) on this desk, not 8.0.1.
 - [ ] FDB on the box: `build.sh` has 10 minutes and the box starts clean. A

@@ -49,13 +49,14 @@ Order: the unknowns that can stop the plan first.
   `asset.version` is `"2.1"`, with `KHR_brep` in `extensionsUsed`; success,
   `GLTFDocument.append_from_file` returns `OK` with the one mesh; planted lane,
   `KHR_brep` in `extensionsRequired` must fail to load.
-- [ ] **L6 Lottie frame time** (added before its run). The browser client's
-  frame cache: N units on a 1280x720 canvas, each showing one of 8 animated
-  Lottie files (lottie-web canvas renderer), its frame from the tick. Levels:
-  N = 100, 500 and 1,000. Seeds 1 to 8 place the units and pick their
-  animations. Success of a seed: over 600 frames in headless Chromium, frame
-  time p99 at most 16.7 ms. Planted lane: one live lottie-web player a unit
-  (no cache) must miss the budget at N = 500.
+- [ ] **L6 Lottie frame time** (written before its run; renderer and driver
+  set by 6006). N units on a 1280x720 canvas, each showing one of 8 animated
+  Lottie files drawn by ThorVG's webcanvas through the frame cache; a vsrel
+  relation, run in the page as WebAssembly, picks each unit's animation and
+  frame from its state and the tick. Levels: N = 100, 500 and 1,000. Seeds 1
+  to 8 place the units and pick their states. Success of a seed: over 600
+  frames in headless Chromium, frame time p99 at most 16.7 ms. Planted lane:
+  one live ThorVG animation a unit (no cache) must miss the budget at N = 500.
 
 Winner rule: not used this round (no competing players); each level passes or
 fails on its own.

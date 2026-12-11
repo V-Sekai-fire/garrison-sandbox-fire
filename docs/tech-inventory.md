@@ -5,10 +5,9 @@ written, and its state on 2026-12-11. The sources are `docs/DESIGN.md`,
 RFD66606-6001 to 6006, `docs/todo.md`, the spikes in `docs/spike/` and the
 open spike 6010 (PR #2).
 
-Settled on 2026-12-11 (6002): the source is vsrel ground facts; hard parts
-come from solidcraft, soft parts are cages refined by OpenSubdiv; one glTF 2.1
-file is the archive and the shipped asset, with `KHR_brep` for exact solids;
-no OpenUSD.
+The codec (6002): the source is vsrel ground facts; hard parts come from
+solidcraft, soft parts are cages refined by OpenSubdiv; one glTF 2.1 file is
+the archive and the shipped asset, with `KHR_brep` for exact solids.
 
 State:
 
@@ -16,7 +15,8 @@ State:
 - **Spike**: code or a document under `docs/spike/`. `build.sh` does not build
   it.
 - **Planned**: written in an RFD only. No code.
-- **Dropped**: removed from the plan; the row says which RFD removed it.
+
+Removed items and open work are task lists under [Work](#work).
 
 Measured: the entry as it is today, Tidepool's server unchanged, passes
 `tide-bot --mode check --terrain terrain.txt` 25 of 25 (200 players, 120 s,
@@ -79,7 +79,6 @@ this inventory that is not "In the tree".
 | vsrel ground facts | The source a player edits (character, prop), stored as `edb` rows | 6002 | Planned |
 | vsrel codec library | Fixed rules: check the facts, derive the rest, answer the part list | 6002 | Planned |
 | solidcraft (`interactor-solidcraft-guest`, RV64GC) | Hard parts: exact solids and their triangles | 6002, 6005 | Planned (guest exposes 4 kinds) |
-| OpenUSD (usd.elf, `interactor-usd-guest`) | Was the subdivision stage, then the archive | 6002, 6005 | Dropped (6002: glTF 2.1 is the archive) |
 | glTF 2.1 (Khronos draft, not ratified) | Archive and shipped asset: one node a part, triangles for each | 6002 | Planned |
 | `KHR_brep` (proposal, KhronosGroup/glTF#2763) | Exact solids of hard parts beside their triangles | 6002 | Planned |
 | OpenSubdiv v3.8.0 (CPU `Far`, `Bfr`) | Refines soft-part Catmull-Clark cages at bake time; interpolates skin weights | 6002, 6005 | Planned |
@@ -112,20 +111,27 @@ this inventory that is not "In the tree".
 | prek, markdownlint-cli2 | Markdown gate on this repository | `prek.toml` | In use |
 | RFD serials under PEN 66606 (`urn:oid:1.3.6.1.4.1.66606.1.6`) | Document numbers 6NNN | `docs/rfd/SERIALS.md` | In use |
 
-## Conflicts to settle
+## Work
 
-1. Godot version: 6005 pins 4.8.3-stable, and 6006 says 4.8-rc3.
-1. Transport: 6006 keeps the challenge's WebSocket bridge, and spike 6008
-   uses WebTransport. The bots speak UDP either way.
-1. FDB version: 6005 and the 6008 flake use 8.0.1. Spike 6010 measured
-   7.4.10 (system) and 7.3.82 (fork) on this desk, not 8.0.1.
-1. FDB on the box: `build.sh` has 10 minutes and the box starts clean. A
-   source build of FDB 8.0.1 does not fit; `install.sh` must install a
-   prebuilt FDB, and the rules allow no prebuilt binaries in the folder.
-   Not checked against the rules yet.
-1. Per-tick FDB commit at 20 Hz on the player path: no measurement of commit
-   latency against the 50 ms tick exists.
-1. Godot double-precision web template: not checked that a stock template
-   exists; it may need a custom export template build.
-1. glTF 2.1 is a draft and `KHR_brep` a proposal; both can change before the
-   2026-12-26 deadline. Not checked that Godot 4.8 loads a glTF 2.1 file.
+### Removed from the plan
+
+- [x] Remove OpenUSD (usd.elf) from the codec: one glTF 2.1 file is the
+  archive and the shipped asset (6002, 6005).
+
+### Conflicts to settle
+
+- [ ] Godot version: 6005 pins 4.8.3-stable, and 6006 says 4.8-rc3.
+- [ ] Transport: 6006 keeps the challenge's WebSocket bridge, and spike 6008
+  uses WebTransport. The bots speak UDP either way.
+- [ ] FDB version: 6005 and the 6008 flake use 8.0.1. Spike 6010 measured
+  7.4.10 (system) and 7.3.82 (fork) on this desk, not 8.0.1.
+- [ ] FDB on the box: `build.sh` has 10 minutes and the box starts clean. A
+  source build of FDB 8.0.1 does not fit; `install.sh` must install a prebuilt
+  FDB, and the rules allow no prebuilt binaries in the folder. Check this
+  against the rules.
+- [ ] Per-tick FDB commit at 20 Hz on the player path: measure commit latency
+  against the 50 ms tick.
+- [ ] Godot double-precision web template: check that a stock template exists,
+  or plan a custom export template build.
+- [ ] glTF 2.1 is a draft and `KHR_brep` a proposal; both can change before
+  the 2026-12-26 deadline. Check that Godot 4.8 loads a glTF 2.1 file.

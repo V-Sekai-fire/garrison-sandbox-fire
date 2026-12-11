@@ -38,11 +38,11 @@ Order: the unknowns that can stop the plan first.
   clears a key. Success: the value read equals the value set. Planted lane:
   selecting an API version above the library's maximum must fail with an error
   code, not run. One run.
-- [ ] **L4 The bridge round trip.** Tidepool's `tide-bridge` in front of
-  `tide-server`; a WebSocket client on `/ws` sends the core `HELLO` frame.
-  Seeds: `HOTSPOT_SEED` 1 to 8. Success of a seed: a reply frame arrives within
-  2 s. Planted lane: the bridge pointed at a closed UDP port must give no
-  reply.
+- [x] **L4 The bridge round trip.** Withdrawn before its run: the bridge is
+  the challenge's harness, outside Garrison's zones of control (`web/` and the
+  server, AGENTS.md). As written: `tide-bridge` in front of `tide-server`, a
+  WebSocket client sends `HELLO` on `/ws`, a reply within 2 s for
+  `HOTSPOT_SEED` 1 to 8; planted lane, the bridge pointed at a closed port.
 - [x] **L5 Godot loads glTF 2.1.** Withdrawn before its run: the Godot client
   left the plan (6006), so nothing in the plan loads glTF in Godot. As written:
   Godot 4.8 (the desk's linux editor build, headless) loads a glTF whose

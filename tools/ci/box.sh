@@ -9,10 +9,10 @@ USERNS=()
 [ "$DOCKER" = podman ] && USERNS=(--userns=keep-id) # rootless podman: the entrant owns the mounted entry
 "$DOCKER" run -d --name box "${USERNS[@]}" --network host --ulimit nofile=1000000:1000000 \
 	-v "$ENTRY:/entry" ubuntu:24.04 sleep infinity
-"$DOCKER" exec box bash -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl wget git gnupg xz-utils python3 iproute2 procps sudo lsb-release >/dev/null'
-"$DOCKER" exec box useradd -m -o -u "$(id -u)" -s /bin/bash entrant
+"$DOCKER" exec -u 0 box bash -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl wget git gnupg xz-utils python3 iproute2 procps sudo lsb-release >/dev/null'
+"$DOCKER" exec -u 0 box useradd -m -o -u "$(id -u)" -s /bin/bash entrant
 t0=$(date +%s)
-"$DOCKER" exec -w /entry -e DEBIAN_FRONTEND=noninteractive box bash ./install.sh
+"$DOCKER" exec -u 0 -w /entry -e DEBIAN_FRONTEND=noninteractive box bash ./install.sh
 echo "install.sh: $(( $(date +%s) - t0 )) s"
 t0=$(date +%s)
 "$DOCKER" exec -u entrant -e HOME=/home/entrant -w /entry box timeout 600 bash ./build.sh

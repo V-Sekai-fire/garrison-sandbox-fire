@@ -17,7 +17,7 @@ num() { grep -oE "$1 [0-9]+" <<<"$2" | tail -1 | cut -d' ' -f2; }
 lane() { # name, server flags, rule
 	local name=$1 flags=$2 rule=$3
 	case " $LANES " in *" $name "*) ;; *) return ;; esac
-	"$DOCKER" exec box bash -c 'pkill -x garrison-server; pkill -x fdbserver; sleep 1; rm -rf /tmp/garrison-fdb.* /dev/shm/garrison-fdb.*'
+	"$DOCKER" exec -u 0 box bash -c 'pkill -x garrison-server; pkill -x fdbserver; sleep 1; rm -rf /tmp/garrison-fdb.* /dev/shm/garrison-fdb.*'
 	"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED=1 -e PORT=7000 \
 		-e GARRISON_FLAGS="--threads 4 --audit 20 $flags" -w /entry box bash ./run.sh >"$OUT/server-$name.log" 2>&1 &
 	for _ in $(seq 1 40); do ss -uln | grep -q ':7000 ' && break; sleep 1; done
@@ -40,5 +40,5 @@ lane gold "--inject-fail 50" '[ "$V" = CONFORMANT ] && [ "$I" -gt 0 ] && [ "$R" 
 lane fuzz "--buggify 5" '[ "$B" = 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
 lane planted "--buggify 5 --no-retry 1 --send-on-failure 1" '[ "$B" -gt 0 ]'
 lane release "--buggify 5 --no-retry 1 --early-release 1" '[ "$L" -gt 0 ]'
-"$DOCKER" exec box bash -c 'pkill -x garrison-server; pkill -x fdbserver' || true
+"$DOCKER" exec -u 0 box bash -c 'pkill -x garrison-server; pkill -x fdbserver' || true
 exit $fail

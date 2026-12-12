@@ -25,7 +25,7 @@ else
 	bot/tide-bot --port 7000 --seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" \
 		--mode ramp --step-secs 60 --window 45 $RAMP_ARGS --out out/ramp.json >out/bot.log 2>&1 || rc=$?
 fi
-"$DOCKER" exec box bash -c 'cat /tmp/garrison-fdb.*/log/*.xml /dev/shm/garrison-fdb.*/log/*.xml 2>/dev/null' | \
+"$DOCKER" exec -u 0 box bash -c 'cat /tmp/garrison-fdb.*/log/*.xml /dev/shm/garrison-fdb.*/log/*.xml 2>/dev/null' | \
 	grep -E 'Type="[A-Za-z]*(Slow|Stall|Delay|Flush|Compaction|Throttl|Overload|Recovery)' >out/fdb-events.xml || true
 tail -40 out/bot.log
 grep -E 'warm-up|^tick [0-9]+ \|' out/server.log | head -60 || true

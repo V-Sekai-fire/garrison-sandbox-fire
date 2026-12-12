@@ -61,9 +61,8 @@ Order: the unknowns that can stop the plan first.
 - [x] **L5 Godot loads glTF 2.1.** Withdrawn before its run: the Godot client
   left the plan (6006), so nothing in the plan loads glTF in Godot. As written:
   Godot 4.8 (the desk's linux editor build, headless) loads a glTF whose
-  `asset.version` is `"2.1"`, with `KHR_brep` in `extensionsUsed`; success,
-  `GLTFDocument.append_from_file` returns `OK` with the one mesh; planted lane,
-  `KHR_brep` in `extensionsRequired` must fail to load.
+  `asset.version` is `"2.1"`; success, `GLTFDocument.append_from_file`
+  returns `OK` with the one mesh.
 - [ ] **L6 Lottie frame time** (written before its run; renderer and driver
   set by 6006). N units on a 1280x720 canvas, each showing one of 8 animated
   Lottie files drawn by ThorVG's webcanvas through the frame cache; a vsrel

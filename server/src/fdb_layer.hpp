@@ -49,9 +49,13 @@ class FdbLayer {
 	bool open(const std::string &cluster_file);
 	// Clear the subspace: each run starts a fresh world at tick 0.
 	bool reset();
-	// Commit a colour's blocks at once (callable from the worker that built the
-	// block), then wait for all of them, retrying a block on a retryable error.
-	void start(BlockTxn &b);
+	// The snapshot a colour's blocks all read: one read version for the colour
+	// (taken after the previous colour committed). With it, two blocks of one
+	// colour that write the same row always conflict, whatever their timing.
+	int64_t read_version();
+	// Commit a block at read version rv (callable from the worker that built the
+	// block); finish waits for it, retrying on a retryable error.
+	void start(BlockTxn &b, int64_t rv);
 	bool finish(BlockTxn &b); // false: given up after retries
 	std::atomic<uint64_t> commits{0}, failures{0}, rows{0}, colour_conflicts{0};
 

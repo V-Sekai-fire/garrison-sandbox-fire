@@ -5,13 +5,16 @@
 //   --terrain P   terrain map (default terrain.txt; `none` = the open map)
 //   --data DIR    data/core.json and data/game_data.json (default data)
 //   --cluster F   FDB cluster file (default: FDB's default cluster file)
-//   --threads N   tick cores (default: all)
-//   --blocks K    FDB block transactions a tick (default 64)
+//   --threads N   tick cores (default: the cores this process may run on)
+//   --blocks K    blocks a tick (default 16): each a core's job and one FDB transaction
+//   --reach R     cells a player's tick may write (default 0, Tidepool); sets the colouring
+//   --plant-shared-row 1  planted lane: every block writes one row; FDB must refuse
 #include "world.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <sched.h>
 #include <sys/resource.h>
 #include <thread>
 
@@ -56,11 +59,17 @@ int main(int argc, char **argv) {
 	fprintf(stderr, "garrison server on udp %d-%d | hotspot seed %llu | terrain %s (%d layers, free %X, hotspot %X)\n", port,
 	        port + nports - 1, (unsigned long long)seed, terrain.c_str(), map.layers, map.free, map.hot);
 	int threads = atoi(arg(argc, argv, "--threads", "0"));
-	if (threads <= 0) threads = (int)std::thread::hardware_concurrency();
-	int blocks = atoi(arg(argc, argv, "--blocks", "64"));
+	if (threads <= 0) { // the cores this process may run on (taskset, cgroups), not the machine's
+		cpu_set_t set;
+		threads = sched_getaffinity(0, sizeof set, &set) == 0 ? CPU_COUNT(&set) : (int)std::thread::hardware_concurrency();
+	}
+	int blocks = atoi(arg(argc, argv, "--blocks", "16"));
+	int reach = atoi(arg(argc, argv, "--reach", "0"));
+	bool plant = atoi(arg(argc, argv, "--plant-shared-row", "0")) != 0;
 	TickPool pool(threads);
-	fprintf(stderr, "tick: %d threads, %d blocks\n", pool.threads(), blocks);
-	World w(seed, std::move(map), udp, fdb, pool, blocks);
+	fprintf(stderr, "tick: %d threads, %d blocks, reach %d cells%s\n", pool.threads(), blocks, reach,
+	        plant ? ", PLANTED shared row" : "");
+	World w(seed, std::move(map), udp, fdb, pool, blocks, reach, plant);
 	const int64_t TICK = 50'000'000;
 	int64_t next = Udp::now_ns(), last_report = next;
 	uint64_t ticks = 0, late = 0;

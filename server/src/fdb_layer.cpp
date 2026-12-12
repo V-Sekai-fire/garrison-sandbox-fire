@@ -85,26 +85,45 @@ bool FdbLayer::reset() {
 }
 
 static void apply_ops(FDBTransaction *tr, const std::vector<BlockTxn::Op> &ops) {
+	// A block "reads" every row it writes: two blocks of one colour that share a
+	// row conflict, and FDB refuses the later one. The read-conflict ranges go in
+	// before any write: FDB's read-your-writes layer drops a read conflict on a
+	// key the transaction has already written (measured: written first, staggered
+	// commits at one read version all succeed; conflict first, all but one get 1020).
+	for (auto &o : ops) {
+		std::string end = o.key + '\0';
+		if (fdb_transaction_add_conflict_range(tr, (const uint8_t *)o.key.data(), (int)o.key.size(),
+		                                       (const uint8_t *)end.data(), (int)end.size(), FDB_CONFLICT_RANGE_TYPE_READ)) {
+		}
+	}
 	for (auto &o : ops) {
 		const uint8_t *k = (const uint8_t *)o.key.data();
 		int kn = (int)o.key.size();
 		if (o.clear) fdb_transaction_clear(tr, k, kn);
 		else fdb_transaction_set(tr, k, kn, (const uint8_t *)o.val.data(), (int)o.val.size());
-		// a block "reads" every row it writes: two blocks of one colour that
-		// share a row conflict, and FDB refuses the later one
-		std::string end = o.key + '\0';
-		if (fdb_transaction_add_conflict_range(tr, k, kn, (const uint8_t *)end.data(), (int)end.size(),
-		                                         FDB_CONFLICT_RANGE_TYPE_READ)) {
-		}
 	}
 }
 
-void FdbLayer::start(BlockTxn &b) {
+int64_t FdbLayer::read_version() {
+	FDBTransaction *tr;
+	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return -1;
+	set_timeout(tr, 1000);
+	FDBFuture *f = fdb_transaction_get_read_version(tr);
+	wait(f);
+	int64_t v = -1;
+	if (!check(fdb_future_get_int64(f, &v), "get_read_version")) v = -1;
+	fdb_future_destroy(f);
+	fdb_transaction_destroy(tr);
+	return v;
+}
+
+void FdbLayer::start(BlockTxn &b, int64_t rv) {
 	if (!b.tr_) {
 		if (!check(fdb_database_create_transaction(db_, &b.tr_), "create_transaction")) return;
 		int64_t timeout = 1000;
 		set_timeout(b.tr_, timeout);
 		b.attempts_ = 0;
+		if (rv >= 0) fdb_transaction_set_read_version(b.tr_, rv);
 	}
 	apply_ops(b.tr_, b.ops_);
 	b.f_ = fdb_transaction_commit(b.tr_);

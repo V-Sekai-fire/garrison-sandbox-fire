@@ -26,12 +26,12 @@ class TickPool {
 		for (auto &w : workers_) w.join();
 	}
 	int threads() const { return threads_; }
-	// fn(lo, hi, thread) over [0, n) split evenly over at most n / grain cores
-	// (small jobs stay on the calling core: waking a core costs more than a few
-	// hundred players' work); returns when every share is done.
-	void parallel_for(size_t n, const std::function<void(size_t, size_t, int)> &fn, size_t grain = 1024) {
+	// fn(lo, hi, thread) over [0, n) split evenly over the cores (at most n
+	// shares); returns when every share is done. The split never changes an
+	// answer: each element is its own work.
+	void parallel_for(size_t n, const std::function<void(size_t, size_t, int)> &fn) {
 		if (n == 0) return;
-		size_t parts = std::min<size_t>((size_t)threads_, (n + grain - 1) / grain);
+		size_t parts = std::min<size_t>((size_t)threads_, n);
 		if (parts <= 1) return fn(0, n, 0);
 		n_ = n;
 		parts_ = (int)parts;

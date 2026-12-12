@@ -56,7 +56,10 @@ class World : public NetHandler {
   public:
 	// blocks: how many spatial blocks a tick's FDB writes split into (the answer
 	// never depends on the core count, only the commit partition does)
-	World(uint64_t seed, TerrainMap map, Udp &udp, FdbLayer &fdb, TickPool &pool, int blocks);
+	// reach: how far (in 25-unit cells) one player's tick may write; blocks
+	// closer than that get different colours. plant: every block also writes one
+	// shared row (the planted lane: FDB must refuse same-colour blocks).
+	World(uint64_t seed, TerrainMap map, Udp &udp, FdbLayer &fdb, TickPool &pool, int blocks, int reach, bool plant);
 	void on_open(Session *s) override;
 	bool on_msg(Session *s, const CMsg &m) override;
 	void on_close(Session *s) override;
@@ -72,7 +75,10 @@ class World : public NetHandler {
 	Udp &udp_;
 	FdbLayer &fdb_;
 	TickPool &pool_;
-	int blocks_;
+	int blocks_, reach_;
+	int64_t colour_rv_ = -1;
+	bool plant_;
+	std::vector<uint64_t> bkeys_; // the tick's blocks: players sorted by cell before they move
 	std::vector<BlockTxn> txns_;
 	std::vector<int> block_colour_;
 	std::vector<size_t> block_start_, live_;
@@ -155,10 +161,9 @@ class World : public NetHandler {
 	void on_open_box(size_t slot, uint8_t tier);
 	void on_pick(size_t slot, uint8_t index);
 	void on_chat(size_t slot, const std::string &text);
-	void move_all();
 	void simulate();
 	void colour_blocks();
-	void build_block(size_t b);
+	void run_block(size_t b);
 	void encode_and_grid();
 	void commit_rows();
 	void fanout();

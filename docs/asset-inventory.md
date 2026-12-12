@@ -28,7 +28,8 @@ Part kinds:
 | vsrel ground facts | The source a player edits (character, prop), stored as `edb` rows | 6002 | Planned | |
 | vsrel codec library | Fixed rules: check the facts, derive the rest, answer the part list | 6002 | Planned | |
 | solidcraft (`interactor-solidcraft-guest`, RV64GC) | Hard parts: CAD solids tessellated to triangles | 6002, 6005 | Planned (guest exposes 4 kinds) | |
-| glTF 2.1 (Khronos draft, not ratified) | Archive and shipped asset: one node a part, triangles for each | 6002 | Planned | |
+| glTF 2.1 (Khronos draft, not ratified) | Archive and the bake's input: one node a part, triangles for each; every material is MToon | 6002 | Planned | |
+| MToon (`VRMC_materials_mtoon`) | Required for every glTF 2 material (operator, 2026-12-12): lit and shade colours in bands, which the bake draws as flat Lottie fills | operator, 2026-12-12; spike 6011 | Planned (spike 6011 level 1: a colour chart through MToon, lit 0.31 and shade 0.19 dE00) | |
 | OpenSubdiv v3.8.0 (CPU `Far`, `Bfr`) | Refines soft-part Catmull-Clark cages at bake time; interpolates skin weights | 6002, 6005 | Planned | |
 | Lottie | Vector materials and the ability sigil badge | 6001, 6002 | Planned | |
 | basis_universal (KTX2) | Every raster texture | 6002 | Planned | |
@@ -45,7 +46,7 @@ Part kinds:
 | vsrel runtime in the page (Lean, slangc C++, Emscripten) | Picks each unit's animation and frame from its state and the tick | 6006 | Planned | |
 | Emscripten | Builds the vsrel runtime to WebAssembly in `build.sh` | 6006 | Planned | |
 | Vehicle Lottie animations | Client-side bank, climb and glide for flight, chosen from the 2D heading | 6003, 6004, 6006 | Planned (`todo.md`: restore flight sim) | |
-| 3D to Lottie bake | Each glTF model drawn from the top-down camera into its Lottie animations, one for each state; the only way 3D reaches the player | operator, 2026-12-12 | Planned | |
+| 3D to Lottie bake | Each glTF model drawn from the top-down camera, with its MToon materials, into its Lottie animations, one for each state; the only way 3D reaches the player | operator, 2026-12-12 | Planned | |
 
 ## Pipeline decisions to settle
 

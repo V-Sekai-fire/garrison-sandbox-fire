@@ -29,10 +29,9 @@ static void put_int(std::string &k, int64_t v) {
 	for (int i = n - 1; i >= 0; i--) k += (char)b[i];
 }
 
-static void wait(FDBFuture *f) {
-	if (fdb_future_block_until_ready(f)) {
-	}
-}
+// Block until f is ready. The wait itself rarely fails; when it does, say so
+// (the future's own error is still read by the caller).
+static void wait(FDBFuture *f) { check(fdb_future_block_until_ready(f), "block_until_ready"); }
 static void set_timeout(FDBTransaction *tr, int64_t ms) {
 	if (fdb_transaction_set_option(tr, FDB_TR_OPTION_TIMEOUT, (const uint8_t *)&ms, 8)) {
 	}
@@ -240,7 +239,7 @@ bool FdbLayer::finish(BlockTxn &b) {
 	}
 	bool ok = false;
 	for (;;) {
-		(void)fdb_future_block_until_ready(b.f_);
+		wait(b.f_);
 		fdb_error_t e = fdb_future_get_error(b.f_);
 		fdb_future_destroy(b.f_);
 		b.f_ = nullptr;
@@ -304,7 +303,7 @@ bool FdbLayer::read_block(uint32_t b, std::string &out) {
 		for (int more = 1, iter = 1; more && !e;) {
 			FDBFuture *f = fdb_transaction_get_range(tr, (const uint8_t *)beg.data(), (int)beg.size(), 0, 1, (const uint8_t *)hi.data(),
 			                                         (int)hi.size(), 0, 1, 0, 0, FDB_STREAMING_MODE_WANT_ALL, iter++, 0, 0);
-			(void)fdb_future_block_until_ready(f);
+			wait(f);
 			const FDBKeyValue *kv;
 			int n = 0;
 			e = fdb_future_get_keyvalue_array(f, &kv, &n, &more);
@@ -319,7 +318,7 @@ bool FdbLayer::read_block(uint32_t b, std::string &out) {
 			break;
 		}
 		FDBFuture *r = fdb_transaction_on_error(tr, e);
-		(void)fdb_future_block_until_ready(r);
+		wait(r);
 		fdb_error_t e2 = fdb_future_get_error(r);
 		fdb_future_destroy(r);
 		if (e2) break;

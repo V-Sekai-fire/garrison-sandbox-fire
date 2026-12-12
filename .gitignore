@@ -7,3 +7,6 @@ docs/spike/6007-asyncapi-31-contract/node_modules/
 flake-lock
 build/
 /out/
+# Python bytecode: never committed
+__pycache__/
+*.pyc

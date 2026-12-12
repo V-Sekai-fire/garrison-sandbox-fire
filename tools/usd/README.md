@@ -53,4 +53,27 @@ On the desk with the double-precision Godot 4.8.beta (e630b680) and the
   pivots give transforms that are not identity; the other 41 have only
   identity transforms and pass, as they should.
 
-Not measured: rendering the USD in another reader.
+## Look at it: `usd_sheet.gd`
+
+`usd_sheet.gd` renders every model of a pack through the guest, with no
+Python: `usd.elf` opens the model's `.usda` and its packages with OpenUSD,
+and Godot rebuilds the meshes, UVs, normals, transforms and the textures
+stored in the packages. The renderer is the Compatibility one, the path of
+Godot's WebGL2 export. Each frame (384 x 256) holds the model on the left and
+the 24 ColorChecker Classic patches (`colorchecker2005.csv`) on the right as
+an unlit sRGB quad. Each patch centre is sampled where Godot projects it and
+scored with CIEDE2000 against the patch's Lab D50 value. The first model of a
+pack is drawn again with the Filmic tonemapper: that is the planted lane,
+and it must miss.
+
+```sh
+$G --path tools/usd --rendering-method gl_compatibility -s usd_sheet.gd -- \
+  <pack dir> <out dir> res://usd.elf
+```
+
+Measured on all ten packs: 266 models and 620 meshes drawn, none empty.
+Every frame's chart has a mean of 0.356 and a maximum of 2.891, which is
+cyan, a patch outside sRGB. The planted Filmic lane gives a mean of 8.76.
+The output also matched Blender's USD importer by eye.
+
+Not measured: a USD reader built on another implementation than OpenUSD.

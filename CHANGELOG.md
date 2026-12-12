@@ -7,6 +7,31 @@ written here before the run; each level has a planted lane that must fail, so
 a pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Capacity round (2026-12-12): toward the 25,000-player leaderboard
+
+Level: players held. The CI ramp on the GitHub runner (4 vCPU, server and bots
+together) is the validation set and runs sparingly; the training signal is the
+paired probe (`tools/ci/check.sh probe`, PR 43): 4,000 players held, 8 seeds,
+base and candidate on the same runner, server CPU per 1,000 players. Success
+before the run: a lower median with every seed passing, outside twice the A/A
+spread. The peer to match holds 25,000.
+
+- Commit gate on blocking time only (PR 38): kept. Failed FDB commits in the
+  ramp 37,305 of 74,458 (PR 32) to 68 of 100,479; CI ramp score 4,000 to 6,000.
+- A/A calibration (identical server code): paired changes about +/-5% per
+  seed, one +13% outlier. That is the noise floor.
+- Records copied in grid order (PR 45): not kept. Median -0.85% (6 of 8 seeds
+  lower, largest -5.4%), inside the noise floor.
+- Fly.io as a two-machine scoring box: not viable. Its private network is
+  IPv6 only with a path MTU of 1,370, so 1,400-byte datagrams are dropped
+  (score 0 at 1,000). Measured with ping; the runner (PR 37) and dual-stack
+  sockets (PR 40) are merged but unused for scoring.
+- Profile on the runner at 6,000 (BPF): `build_view` 31% of server samples,
+  `send_views` 11%, memcpy 7%; the tick thread alone about 0.7 CPU.
+
+Next frontier: the tick thread's serial work and `build_view`'s per-candidate
+scan, which grow with crowd density; micro-copies are below the noise floor.
+
 ## Round 1 (2026-12-11): levels written before the run
 
 Order: the unknowns that can stop the plan first.

@@ -227,6 +227,8 @@ bool FdbLayer::finish(BlockTxn &b) {
 			break;
 		}
 		if (e == 1020) colour_conflicts++;
+		// FDB's retry loop, capped (5 attempts, inside commit_timeout_ms) so a
+		// tick never waits on FDB past its budget. --no-retry gives up at once.
 		if (no_retry || ++b.attempts_ >= 5) {
 			if (!no_retry) check(e, "commit");
 			gave_up++;

@@ -4,10 +4,11 @@
 # Writes out/: the bot's report, the server log and the FDB trace events, kept
 # whether the run passes or fails.
 set -euo pipefail
+DOCKER=${DOCKER:-docker} # DOCKER=podman on a desk without docker
 ENTRY=$1 SEED=$2 MODE=$3
 mkdir -p out
 chmod +x bot/tide-bot
-docker exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED="$SEED" -e PORT=7000 -w /entry box bash ./run.sh >out/server.log 2>&1 &
+"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED="$SEED" -e PORT=7000 -w /entry box bash ./run.sh >out/server.log 2>&1 &
 t0=$(date +%s)
 for i in $(seq 1 30); do
 	ss -uln | grep -q ':7000 ' && break
@@ -24,7 +25,7 @@ else
 	bot/tide-bot --port 7000 --seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" \
 		--mode ramp --step-secs 60 --window 45 $RAMP_ARGS --out out/ramp.json >out/bot.log 2>&1 || rc=$?
 fi
-docker exec box bash -c 'cat /tmp/garrison-fdb.*/log/*.xml /dev/shm/garrison-fdb.*/log/*.xml 2>/dev/null' | \
+"$DOCKER" exec -u 0 box bash -c 'cat /tmp/garrison-fdb.*/log/*.xml /dev/shm/garrison-fdb.*/log/*.xml 2>/dev/null' | \
 	grep -E 'Type="[A-Za-z]*(Slow|Stall|Delay|Flush|Compaction|Throttl|Overload|Recovery)' >out/fdb-events.xml || true
 tail -40 out/bot.log
 grep -E 'warm-up|^tick [0-9]+ \|' out/server.log | head -60 || true

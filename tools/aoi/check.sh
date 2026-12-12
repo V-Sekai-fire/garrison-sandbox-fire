@@ -49,4 +49,15 @@ fixed order_barrier 8          # a barrier between moving and viewing: 8 orders
 fixed order_barrier_wrong 0    # none reads a neighbour at the wrong tick
 fixed order_ahead 20           # planted: sub-sims run ahead: 20 orders
 fixed order_ahead_wrong 12     # 12 of them read a neighbour at the wrong tick
+# Halos as boxes in Morton form: a box read as Morton intervals (quadtree
+# nodes inside it; nodes that stick out split), 4x4 cells, all 100 boxes.
+fixed box_area 400             # control: (box, cell) pairs in the boxes
+fixed box_covered 400          # the intervals cover every cell of every box
+fixed box_extra 0              # and no cell outside it
+fixed box_planted_extra 384    # planted: partial nodes emitted whole
+# A sub-sim owns a contiguous Morton range; its halo is the range's bounding
+# box grown by the view radius (one cell at this scale).
+fixed halo_box_regions 136     # control: every range gets a halo box
+fixed halo_box_margin1 0       # no viewer's neighbour falls outside it
+fixed halo_box_planted_margin0 612 # planted: the box not grown misses 612
 exit $fail

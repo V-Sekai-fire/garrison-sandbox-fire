@@ -88,6 +88,54 @@ Steps, in order:
 - [ ] 3. Then the planned rows, one a step, in an order written here before
   each starts.
 
+## Targets: top 5 of Most Players
+
+The score is the highest player count that passes the 5-minute hold on the
+official `c6in.2xlarge` (8 vCPU, 12.5 Gbps); ties break on the hold's tick p99,
+then on fewer bytes per player per second. The top 5 go to the fun round.
+
+Upstream's official scores, read on 2026-12-12 (read-only; each PR's latest
+benchmark comment):
+
+| Rank | PR | Entry (stack) | Hold score | Hold tick p99 | Bytes/player/s |
+| --- | --- | --- | --- | --- | --- |
+| 1 | #3 | Hell Casino (Nelua) | 22,000 | 23 ms | 62,775 (NIC allowance exceeded) |
+| 2 | #8 | DOORBUSTER (Rust) | 20,000 | 34 ms | 56,221 |
+| 3 | #6 | Ghost Town (Valk) | 16,000 (older run; latest no score) | | |
+| 4 | #4 | Starfall Arena | 15,000 | 83 ms | 45,937 |
+| 5 | #5 | Starfall Meadow | 14,000 | 21 ms | 49,034 |
+| 6 | #7, #9 | Snow Man's Land; ABYSS (C) | 13,000 | 17 ms; 26 ms | 43,044; 44,742 |
+| 8 | #11 | Million-Pound Fish | 9,000 | 32 ms | 47,232 |
+
+Scores move fast: Hell Casino went from 5,000 to 22,000 between runs. The
+minimum targets for Garrison, written before any run that measures them:
+
+- [ ] **T1 score**: a 5-minute hold of at least 20,000 players (today's #2;
+  the cutoff for #5 is 14,000 and rising), 22,000 to keep a margin.
+- [ ] **T2 bytes**: at most 55,000 bytes per player per second at the hold
+  count. 12.5 Gbps is 1.56 GB/s; Hell Casino exceeded the NIC allowance at
+  23,000 x 66.5 KB = 1.53 GB/s. At 55 KB, 22,000 players use 1.21 GB/s (78%).
+- [ ] **T3 tick**: hold tick p99 at most 40 ms (the rule is 100 ms; the
+  leaders hold 23 to 34 ms, and p99 breaks ties).
+- [ ] **T4 cores**: the game layer, the physics layer and `fdbserver` share
+  the 8 vCPUs; the whole tick's work at most 25 ms p99 (half the tick) at the
+  T1 count.
+- [ ] **T5 FDB**: one tick's commits at the T1 count at most 10 ms p99. Round
+  1 L2: one commit of every player row passed at 1,000 players and failed at
+  5,000, so the rows must be batched per block, not one key a player.
+
+Measured toward the targets (round 2, frontier learning: levels start small
+and grow only when a level passes 8 of 8 seeds):
+
+- L1, the game layer alone (8 cores, `--threads 4`, `ssd-rocksdb-v1`), tide-bot
+  hold of 200 players for 60 s: seeds 1 to 3 pass, tick p99 12 to 13 ms,
+  1,963 bytes/player/s (seeds 4 to 8 running). Desk, not the official box.
+- L2, the physics layer's first step: the AVBD guest (`cube.elf`,
+  interactor-avbd-guest) on FlowRV, 16 cubes all awake, one core: 76,447 guest
+  instructions a tick, 1.20 ms mean (8% of a 64 Hz tick), 11.3 ms worst.
+- Not measured: anything above 200 players, the two layers together, the
+  official box.
+
 ## Challenge platform (fixed by the rules)
 
 | Technology | Role | Source | State | Validated |

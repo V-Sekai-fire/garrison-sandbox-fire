@@ -12,10 +12,9 @@
 set -euo pipefail
 T0="$(date +%s.%N)" # the 30 s to answer HELLO count from here
 HERE="$(cd "$(dirname "$0")" && pwd)"
-set +u
-# shellcheck disable=SC1090
-source /opt/garrison/devshell.sh
-set -u
+# shellcheck source=tools/devshell.sh
+source "$HERE/tools/devshell.sh"
+devshell_load
 PORT="${PORT:-7000}"
 FDB_PORT="${FDB_PORT:-4790}"
 SHM=/tmp

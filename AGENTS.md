@@ -45,7 +45,10 @@ ones a change here can break:
 - The folder is self-contained. CI runs every script from inside it.
   `install.sh` realises the Nix devshell of `flake.nix` (g++, FoundationDB
   8.0.1 from Apple's release packages) and writes its environment to
-  `/opt/garrison/devshell.sh`; `build.sh` and `run.sh` source it.
+  `/opt/garrison/devshell.sh`; `build.sh` and `run.sh` source it through
+  `tools/devshell.sh`. On a desk that already has Nix and no
+  `/opt/garrison`, they realise the devshell as the current user into
+  `build/devshell/` (again when `flake.nix` or `flake.lock` is newer).
 - `install.sh` runs once as root on a clean Ubuntu 24.04 box. `build.sh` runs as
   a normal user, with network access and a 10-minute limit. `run.sh` runs in the
   foreground with `PORT` (default 7000) and `HOTSPOT_SEED`, binds UDP

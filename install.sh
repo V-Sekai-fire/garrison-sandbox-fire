@@ -16,8 +16,8 @@ if [ ! -x "$NIX" ]; then
 	curl --proto '=https' --tlsv1.2 -sSfL https://install.determinate.systems/nix |
 		sh -s -- install linux --init none --no-confirm
 fi
-mkdir -p /opt/garrison
+# shellcheck source=tools/devshell.sh
+source "$HERE/tools/devshell.sh"
 # --profile keeps the devshell's store paths alive (a GC root)
-"$NIX" --extra-experimental-features 'nix-command flakes' print-dev-env \
-	--profile /opt/garrison/devshell-profile "path:$HERE" >/opt/garrison/devshell.sh
+devshell_realise /opt/garrison
 chmod -R a+rX /opt/garrison

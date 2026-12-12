@@ -47,6 +47,40 @@ Measured: the entry as it is today, Tidepool's server unchanged, passes
 `HOTSPOT_SEED=42`, a desk, not the official box). Not measured: anything in
 this inventory that is not "In the tree".
 
+## Locked minimum (Gall's law)
+
+"A complex system that works is invariably found to have evolved from a
+simple system that worked" (John Gall, *Systemantics*, 1975). The minimum is
+the entry that works today. It is locked: nothing in it changes except by a
+step below, and only while the check still passes.
+
+The minimum, locked on 2026-12-11:
+
+- Tidepool's server (`crates/`, Rust), unchanged, on UDP `PORT..PORT+15`.
+- The plain JS canvas client in `web/`, through the challenge's bridge.
+- `install.sh`, `build.sh` and `run.sh` on a clean Ubuntu 24.04.
+- The check: `tide-bot --mode check` passes 25 of 25 (200 players).
+
+Rules for growing it:
+
+- One step at a time. A step changes one row of this inventory.
+- A step lands only if the check still passes 25 of 25 on a clean Ubuntu
+  24.04 build after it. A step that fails is reverted, not patched forward.
+- Nothing Planned enters `build.sh` until it is the current step. Spikes and
+  validation rounds may measure a Planned row; they do not add it.
+- Tuning waits for the piece it tunes: L2 above 1,000 players (round 2
+  candidates in `CHANGELOG.md`) runs after the FoundationDB layer serves the
+  check.
+
+Steps, in order:
+
+- [ ] 1. `install.sh` installs FoundationDB 8.0.1 beside the unchanged server
+  (round 1 L1 showed the install alone).
+- [ ] 2. The FoundationDB layer (`netphysd`) answers the frozen core on the
+  UDP ports in place of `tide-server`, with Tidepool's game and no more.
+- [ ] 3. Then the planned rows, one a step, in an order written here before
+  each starts.
+
 ## Challenge platform (fixed by the rules)
 
 | Technology | Role | Source | State | Validated |

@@ -160,6 +160,9 @@ jobs:
           line="paired, seed $SEED, order $order: base $b, candidate $c cores per 1,000 players: change $(python3 -c "print(f'{($c - $b) / $b * 100:+.1f}%')")"
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
           mkdir -p out && mv out-base out-cand out/ && echo "$line" >out/paired.txt
+          # the exact binaries, so BPF offsets map to source lines (addr2line)
+          cp entry/build/garrison-server out/garrison-server-cand
+          cp entry/.base/build/garrison-server out/garrison-server-base
       - if: always()
         uses: actions/upload-artifact@v6
         with:

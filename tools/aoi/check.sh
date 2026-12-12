@@ -40,4 +40,13 @@ fixed() { local got; got=$(one "$1"); if [ "$got" = "$2" ]; then echo "ok   $1: 
 fixed adjacent_all 84    # control: a 4x4 grid has 84 ordered adjacent pairs
 fixed boundary_rows 60   # row-major strips (the server today)
 fixed boundary_morton 36 # Morton quadrants
+# Ring halos: a sub-sim reads its inner halo (0-50 units past its border) every
+# tick and the due quarter of its outer halo (50-155); the pairs it would miss.
+fixed halo_inner50 0           # an inner halo 50 wide misses nothing
+fixed halo_planted_inner25 15  # planted: 25 wide misses 15 (5 + 4 + 3 + 2 + 1)
+# Move and view across two sub-sims: orders, and views at the wrong tick.
+fixed order_barrier 8          # a barrier between moving and viewing: 8 orders
+fixed order_barrier_wrong 0    # none reads a neighbour at the wrong tick
+fixed order_ahead 20           # planted: sub-sims run ahead: 20 orders
+fixed order_ahead_wrong 12     # 12 of them read a neighbour at the wrong tick
 exit $fail

@@ -1,0 +1,64 @@
+// Ring halo: the inner halo 50 units wide (rule-breaking pairs: expect none).
+relation past_inner(d):
+  fresh (r):
+    d == [#'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, & r]
+
+// A viewer dv inside its sub-sim's border and a neighbour's player do outside
+// it, along the line across the border (the distance to the border is never
+// more than the distance to any viewer). Numbers are unary, one #'u a 5 units:
+// 10 is 50 units, 31 is 155. dv + do is append.
+relation appendo(a, b, ab):
+  conde
+  | a == []
+    b == ab
+  | fresh (h, t, r):
+      [h, & t] == a
+      [h, & r] == ab
+      appendo(t, b, r)
+
+relation prefix(p, l):
+  conde
+  | p == []
+  | fresh (h, t, pt):
+      [h, & t] == l
+      [h, & pt] == p
+      prefix(pt, t)
+
+relation upto(n, l):
+  prefix(n, l)
+
+relation l155(l):
+  l == [#'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u]
+
+relation l200(l):
+  l == [#'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u]
+
+relation l50(l):
+  l == [#'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u, #'u]
+
+relation more_than_155(n):
+  fresh (l, r):
+    l155(l)
+    appendo(l, [#'u, & r], n)
+
+// A rule broken: within 50 and not in the inner halo (read every tick), or
+// within 155 and outside the halo altogether.
+relation missed(dist, d):
+  conde
+  | fresh (l):
+      l50(l)
+      prefix(dist, l)
+      past_inner(d)
+  | fresh (l):
+      l155(l)
+      prefix(dist, l)
+      more_than_155(d)
+
+run (q):
+  fresh (big, dv, d, dist):
+    l200(big)
+    upto(dv, big)
+    upto(d, big)
+    appendo(dv, d, dist)
+    missed(dist, d)
+    q == [dv, d]

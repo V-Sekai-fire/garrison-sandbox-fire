@@ -1,9 +1,10 @@
-# 3D art inventory
+# Asset inventory
 
-Every piece of art the game in `docs/DESIGN.md` needs, on 2026-12-11. The
+Every asset the game in `docs/DESIGN.md` needs, and the technology that bakes
+and draws them, on 2026-12-11. None of it runs on the server, so none of it is
+part of the scaling equation in [`tech-inventory.md`](tech-inventory.md). The
 sources are `docs/DESIGN.md`, RFD66606-6002 (the codec), 6004 (the theme) and
-6006 (the client). The technology each piece uses is in
-[`tech-inventory.md`](tech-inventory.md).
+6006 (the client).
 
 How a model becomes what the player sees: the codec (6002) bakes each model
 from vsrel facts into one glTF 2.1 file. Hard parts are solidcraft solids;
@@ -18,6 +19,39 @@ Part kinds:
 - **Soft**: a cage refined by OpenSubdiv, skinned so it bends.
 - **Lottie**: vector art with no 3D model (materials, badges, HUD, effects).
 - **Basis**: raster, compressed with basis_universal (KTX2).
+
+## Pipeline technology: the codec
+
+| Technology | Role | Source | State | Validated |
+| --- | --- | --- | --- | --- |
+| vsrel ground facts | The source a player edits (character, prop), stored as `edb` rows | 6002 | Planned | |
+| vsrel codec library | Fixed rules: check the facts, derive the rest, answer the part list | 6002 | Planned | |
+| solidcraft (`interactor-solidcraft-guest`, RV64GC) | Hard parts: CAD solids tessellated to triangles | 6002, 6005 | Planned (guest exposes 4 kinds) | |
+| glTF 2.1 (Khronos draft, not ratified) | Archive and shipped asset: one node a part, triangles for each | 6002 | Planned | |
+| OpenSubdiv v3.8.0 (CPU `Far`, `Bfr`) | Refines soft-part Catmull-Clark cages at bake time; interpolates skin weights | 6002, 6005 | Planned | |
+| Lottie | Vector materials and the ability sigil badge | 6001, 6002 | Planned | |
+| basis_universal (KTX2) | Every raster texture | 6002 | Planned | |
+| sha256 content ids | Source (canonical facts), library, dist, lottie and bake ids stored in FDB | 6002 | Planned | |
+| int64 micrometre positions | Global range in the codec and client | 6002, 6006 | Planned | |
+
+## Pipeline technology: the client's art
+
+| Technology | Role | Source | State | Validated |
+| --- | --- | --- | --- | --- |
+| hidama-logic-language (vsrel/vsirel, KanrenSlang) | Relational logic guest: the codec library (6002); a resident vsirel host over FDB | 6002, 6005, spike 6010 | Upstream (host not written) | ✅ |
+| Animated Lottie art | Every piece of 2D art: units, vehicles, the Remnant, buildings, POI, sigils, HUD | 6006 | Planned | |
+| ThorVG webcanvas (MIT, WebAssembly) | Draws the Lottie art; a frame cache blits each (animation, frame) once drawn | 6006 | Planned (hidama-logic-language's diagrams page uses it) | |
+| vsrel runtime in the page (Lean, slangc C++, Emscripten) | Picks each unit's animation and frame from its state and the tick | 6006 | Planned | |
+| Emscripten | Builds the vsrel runtime to WebAssembly in `build.sh` | 6006 | Planned | |
+| Vehicle Lottie animations | Client-side bank, climb and glide for flight, chosen from the 2D heading | 6003, 6004, 6006 | Planned (`todo.md`: restore flight sim) | |
+
+## Pipeline decisions to settle
+
+- [ ] glTF 2.1 is a draft; it can change before the 2026-12-26 deadline.
+- [ ] The codec (6002) bakes glTF 2.1 meshes and the browser client draws
+  animated Lottie: decide how a character's facts become its Lottie art, and
+  what, if anything, draws the glTF.
+- [ ] WebXR: decide whether the browser client needs a headset mode.
 
 ## The locked minimum has no 3D art
 

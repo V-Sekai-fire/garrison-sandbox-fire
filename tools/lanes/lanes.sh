@@ -27,15 +27,17 @@ lane() { # name, server flags, rule
 	v=$(grep -oE "NOT CONFORMANT|CONFORMANT" "$OUT/bot-$name.log" | head -1)
 	x=$(grep -cE "FAIL +(positions exact|movement exact|move acks|USE balances exact|layer switches|terrain respected)" "$OUT/bot-$name.log")
 	last=$(grep -E "^tick [0-9]+ \|" "$OUT/server-$name.log" | tail -1)
-	local R G I B N S L T C K E
-	R=$(num retries "$last") G=$(num gave-up "$last") I=$(num injected "$last") S=$(num skipped "$last")
+	local R G O I B N S L T C K E
+	R=$(num retries "$last") G=$(num gave-up "$last") O=$(num timeouts "$last") I=$(num injected "$last") S=$(num skipped "$last")
 	B=$(grep -oE "audit [0-9]+/[0-9]+" <<<"$last" | cut -d' ' -f2) N=${B##*/} B=${B%%/*}
 	L=$(num lost "$last") T=$(num stale "$last") C=$(num crossings "$last") K=$(num kept "$last") E=$(num released "$last")
 	local ok=FAILURE
-	if [ -n "$last" ] && V="$v" R=$R G=$G I=$I S=$S B=$B N=$N L=$L T=$T C=$C bash -c "$rule"; then ok=SUCCESS; else fail=1; fi
-	echo "$name | flags: $flags | bot: $v, exact-check failures $x | retries $R gave-up $G injected $I | audit bad/checked $B/$N | skipped ticks $S | braid: crossings $C kept $K released $E lost $L stale $T | lane: $ok" | tee -a "$OUT/summary.txt"
+	if [ -n "$last" ] && V="$v" R=$R G=$G O=$O I=$I S=$S B=$B N=$N L=$L T=$T C=$C bash -c "$rule"; then ok=SUCCESS; else fail=1; fi
+	echo "$name | flags: $flags | bot: $v, exact-check failures $x | retries $R gave-up $G timeouts $O injected $I | audit bad/checked $B/$N | skipped ticks $S | braid: crossings $C kept $K released $E lost $L stale $T | lane: $ok" | tee -a "$OUT/summary.txt"
 }
-lane control "" '[ "$V" = CONFORMANT ] && [ "$R" = 0 ] && [ "$B" = 0 ] && [ "$N" -gt 0 ] && [ "$S" = 0 ] && [ "$C" -gt 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
+# control: no retry beyond one per commit timeout (a timed-out commit can land
+# and make the block's next commit conflict); with no timeouts that is none.
+lane control "" '[ "$V" = CONFORMANT ] && [ "$R" -le "$O" ] && [ "$B" = 0 ] && [ "$N" -gt 0 ] && [ "$S" = 0 ] && [ "$C" -gt 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
 lane gold "--inject-fail 50" '[ "$V" = CONFORMANT ] && [ "$I" -gt 0 ] && [ "$R" -ge "$I" ] && [ "$B" = 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
 lane fuzz "--buggify 5 --commit-timeout-ms 250" '[ "$B" = 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
 lane planted "--buggify 5 --no-retry 1 --send-on-failure 1" '[ "$B" -gt 0 ]'

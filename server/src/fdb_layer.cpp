@@ -108,17 +108,35 @@ bool FdbLayer::reset() {
 	std::string b;
 	put_str(b, "tidepool");
 	std::string e = b + '\xff';
-	FDBTransaction *tr;
-	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return false;
-	int64_t timeout = 10000;
-	set_timeout(tr, timeout);
-	fdb_transaction_clear_range(tr, (const uint8_t *)b.data(), (int)b.size(), (const uint8_t *)e.data(), (int)e.size());
-	FDBFuture *f = fdb_transaction_commit(tr);
-	wait(f);
-	bool ok = check(fdb_future_get_error(f), "reset");
-	fdb_future_destroy(f);
-	fdb_transaction_destroy(tr);
-	return ok;
+	// FDB's retry loop inside a 10 s timeout, and a fresh transaction when that
+	// timeout fires: under buggify a set timeout can fire early, and a retryable
+	// error (proxy memory limit) must not stop the server before it starts. Ten
+	// timeouts in a row means the cluster is not there.
+	for (int attempt = 0; attempt < 10; attempt++) {
+		FDBTransaction *tr;
+		if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return false;
+		int64_t timeout = 10000;
+		set_timeout(tr, timeout);
+		fdb_error_t last = 0;
+		for (;;) {
+			fdb_transaction_clear_range(tr, (const uint8_t *)b.data(), (int)b.size(), (const uint8_t *)e.data(), (int)e.size());
+			FDBFuture *f = fdb_transaction_commit(tr);
+			wait(f);
+			fdb_error_t err = fdb_future_get_error(f);
+			fdb_future_destroy(f);
+			if (!err) break;
+			FDBFuture *r = fdb_transaction_on_error(tr, err);
+			wait(r);
+			last = fdb_future_get_error(r);
+			fdb_future_destroy(r);
+			if (last) break;
+		}
+		fdb_transaction_destroy(tr);
+		if (!last) return true;
+		if (last != 1031) return check(last, "reset");
+		fprintf(stderr, "fdb: reset timed out (attempt %d of 10), starting a fresh transaction\n", attempt + 1);
+	}
+	return check(1031, "reset");
 }
 
 static void conflict(FDBTransaction *tr, const std::string &b, const std::string &e, FDBConflictRangeType type) {
@@ -232,6 +250,11 @@ bool FdbLayer::finish(BlockTxn &b) {
 		}
 		if (!e) {
 			ok = true;
+			break;
+		}
+		if (e == 1031) { // transaction_timed_out: the tick's budget is spent, so no retry
+			timeouts++;
+			gave_up++;
 			break;
 		}
 		if (e == 1020) colour_conflicts++;

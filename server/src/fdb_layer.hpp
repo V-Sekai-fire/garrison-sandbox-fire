@@ -76,8 +76,11 @@ class FdbLayer {
 	bool finish(BlockTxn &b); // false: given up after retries
 	std::atomic<uint64_t> commits{0}, failures{0}, rows{0}, colour_conflicts{0};
 	// Fault lanes. retries: errors FDB returned that were retried; gave_up:
-	// commits abandoned after their retries (their rows are lost).
-	std::atomic<uint64_t> retries{0}, gave_up{0}, injected{0};
+	// commits abandoned after their retries (their rows are lost); timeouts:
+	// commits that missed commit_timeout_ms (also counted in gave_up, never
+	// in retries). A timed-out commit can still land, so the block's next
+	// commit may conflict once (1020) per timeout.
+	std::atomic<uint64_t> retries{0}, gave_up{0}, injected{0}, timeouts{0};
 	int inject_every = 0; // gold lane: fail every Nth commit attempt ourselves (1020)
 	bool no_retry = false; // never retry a failed commit
 	int64_t commit_timeout_ms = 40; // a tick's transaction (retries included) must land inside this

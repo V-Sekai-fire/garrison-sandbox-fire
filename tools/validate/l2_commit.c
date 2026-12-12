@@ -1,6 +1,9 @@
-// L2: per-tick FDB commit latency at 20 Hz (CHANGELOG.md, round 1).
-// l2_commit <players> <seed> <ticks> <mode>: mode 0 one transaction a tick setting one row a player (32-byte key,
-// 64-byte value); mode 1 (planted) one transaction a row. Prints p50, p99 and max commit latency in ms for the tick.
+// L2: per-tick FDB commit latency at 20 Hz (CHANGELOG.md, rounds 1 and 2).
+// l2_commit <players> <seed> <ticks> <mode> [arg]: mode 0 one transaction a tick setting one row a player (32-byte
+// key, 64-byte value); mode 1 (planted) one transaction a row; mode 2 one transaction a tick setting only the rows
+// of players that moved, each moving with probability arg (0..1); mode 3 the tick's rows split by player index into
+// arg transactions whose commits are issued together. Prints p50, p99 and max tick latency in ms, and the mean
+// rows a tick.
 #define FDB_API_VERSION 740
 #include <foundationdb/fdb_c.h>
 #include <pthread.h>
@@ -51,8 +54,13 @@ static void put(FDBTransaction *tr, int seed, int i) {
 	fdb_transaction_set(tr, k, 32, v, 64);
 }
 int main(int argc, char **argv) {
-	if (argc != 5) return 2;
+	if (argc != 5 && argc != 6) return 2;
 	int n = atoi(argv[1]), seed = atoi(argv[2]), ticks = atoi(argv[3]), mode = atoi(argv[4]);
+	double arg = argc == 6 ? atof(argv[5]) : 0;
+	int k = mode == 3 ? (int)arg : 1;
+	if (mode == 3 && (k < 1 || k > 64)) return 2;
+	uint64_t moveCut = (uint64_t)(arg * 4294967296.0);
+	long rowsTotal = 0;
 	rs = 0x9E3779B97F4A7C15ull * (uint64_t)(seed + 1);
 	check(fdb_select_api_version(FDB_API_VERSION), "api");
 	check(fdb_setup_network(), "network");
@@ -70,6 +78,31 @@ int main(int argc, char **argv) {
 			for (int i = 0; i < n; i++) put(tr, seed, i);
 			commit(tr);
 			fdb_transaction_destroy(tr);
+			rowsTotal += n;
+		} else if (mode == 2) {
+			check(fdb_database_create_transaction(db, &tr), "tr");
+			for (int i = 0; i < n; i++)
+				if ((rnd() >> 32) < moveCut) {
+					put(tr, seed, i);
+					rowsTotal++;
+				}
+			commit(tr);
+			fdb_transaction_destroy(tr);
+		} else if (mode == 3) {
+			FDBTransaction *trs[64];
+			FDBFuture *fs[64];
+			for (int j = 0; j < k; j++) {
+				check(fdb_database_create_transaction(db, &trs[j]), "tr");
+				for (int i = j * n / k; i < (j + 1) * n / k; i++) put(trs[j], seed, i);
+			}
+			for (int j = 0; j < k; j++) fs[j] = fdb_transaction_commit(trs[j]);
+			for (int j = 0; j < k; j++) {
+				check(fdb_future_block_until_ready(fs[j]), "block");
+				check(fdb_future_get_error(fs[j]), "commit");
+				fdb_future_destroy(fs[j]);
+				fdb_transaction_destroy(trs[j]);
+			}
+			rowsTotal += n;
 		} else {
 			for (int i = 0; i < n; i++) {
 				check(fdb_database_create_transaction(db, &tr), "tr");
@@ -77,6 +110,7 @@ int main(int argc, char **argv) {
 				commit(tr);
 				fdb_transaction_destroy(tr);
 			}
+			rowsTotal += n;
 		}
 		lat[t] = now_ms() - t0;
 		next += 50.0;
@@ -98,8 +132,8 @@ int main(int argc, char **argv) {
 	commit(tr);
 	fdb_transaction_destroy(tr);
 	qsort(lat, ticks, sizeof(double), cmp);
-	printf("players %d seed %d mode %d p50 %.2f p99 %.2f max %.2f\n", n, seed, mode, lat[ticks / 2],
-			lat[(int)(ticks * 0.99)], lat[ticks - 1]);
+	printf("players %d seed %d mode %d arg %g p50 %.2f p99 %.2f max %.2f rows %.0f\n", n, seed, mode, arg,
+	       lat[ticks / 2], lat[(int)(ticks * 0.99)], lat[ticks - 1], (double)rowsTotal / ticks);
 	fdb_database_destroy(db);
 	check(fdb_stop_network(), "stop");
 	pthread_join(th, NULL);

@@ -82,3 +82,33 @@ Next round's candidates for L2 (one attribute each):
 
 Winner rule: not used this round (no competing players); each level passes or
 fails on its own.
+
+## Round 2 (2026-12-11): levels written before the run
+
+Round 1 left one blank: one commit of every player row a tick passes at
+1,000 players and fails at 5,000. This round takes the L2 candidates, one
+attribute each. Every level keeps round 1's setup and success rule: 32-byte
+keys, 64-byte values, a tick every 50 ms for 400 ticks, seeds 1 to 8; a seed
+passes with commit latency p99 at most 25 ms and no tick over 50 ms. Against
+the desk's FDB 7.4.10, one process, memory engine: not the official box, not
+8.0.1. Tool: `tools/validate/l2_commit.c` with two new modes.
+
+- [ ] **L2.1 Place the limit.** One transaction a tick setting every player's
+  row (round 1's mode 0) at 2,000 and 3,000 players. Planted lane: one
+  transaction a row at 2,000 players (20 ticks a seed) must fail.
+- [ ] **L2.2 Commit only the rows that changed.** Each tick each player moves
+  with probability f (drawn from the seed) and only moved rows are set, in one
+  transaction. Levels at 5,000 players: f = 0.5 and f = 0.25. Planted lane:
+  f = 1 at 5,000 (every row, round 1's failing case) must fail.
+- [ ] **L2.3 Split the tick over parallel transactions.** The tick's rows,
+  every player, split by player index into K transactions whose commits are
+  issued together; the tick's latency is until the last one commits. Levels
+  at 5,000 players: K = 4 and K = 8. Cost written now: a tick is then K
+  commits, not one strict-serializable transaction, so a reader can see part
+  of a tick. Planted lane: K = 1 at 5,000 must fail.
+- [ ] **L2.4 More storage processes.** Not run this round: it needs a cluster
+  of its own, not the desk's shared one.
+
+Winner rule: the cheapest attribute that passes 8 of 8 at 5,000 players.
+Cheapest means it keeps the most of the 6003 design: L2.2 keeps one
+transaction a tick and is first, then L2.3.

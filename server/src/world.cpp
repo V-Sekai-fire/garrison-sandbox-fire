@@ -1036,6 +1036,12 @@ void World::build_view(size_t v, Scratch &sc) {
 }
 
 void World::step() {
+	if (plant_slow_) { // planted lane (CHANGELOG round 2): a per-player cost the probe must see
+		uint64_t h = tick;
+		for (size_t v : live_)
+			for (uint32_t k = 0; k < plant_slow_; k++) h = (h ^ (v + k)) * 0x9E3779B97F4A7C15ull;
+		plant_sink_ ^= h;
+	}
 	auto t0 = std::chrono::steady_clock::now();
 	sweep_pending();
 	commit_start(); // the blocks: move, encode, start their commits

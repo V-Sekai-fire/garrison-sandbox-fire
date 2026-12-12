@@ -18,6 +18,9 @@ on:
       base:
         description: the probe's base ref, run on the same runner as this ref
         default: main
+      seeds:
+        description: the probe's seeds, a JSON list (tools/frontier/seeds.cpp picks a level's 8)
+        default: "[1, 2, 3, 4, 5, 6, 7, 8]"
       profile:
         description: BPF-profile the server at each ramp step
         type: boolean
@@ -123,7 +126,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        seed: [1, 2, 3, 4, 5, 6, 7, 8]
+        seed: ${{ fromJSON(inputs.seeds) }}
     steps:
       - uses: actions/checkout@v5
         with:

@@ -72,6 +72,8 @@ class World : public NetHandler {
 	int colours = 1, blocks_used = 0;
 	int audit_ = 0; // read the blocks back every audit_ ticks (0 = off)
 	uint64_t audited = 0, audit_mismatch = 0, audit_unread = 0, skipped_ticks = 0;
+	uint32_t plant_slow_ = 0; // planted lane: N hash rounds a live player a tick, serial (probe calibration)
+	volatile uint64_t plant_sink_ = 0;
 	bool plant_dup_ = false; // planted lane: each block's first player written twice at one tick, one byte apart
 	bool send_on_failure_ = false; // planted lane: the old, less strict behaviour
 	// Planted defect for the gold check (tools/gold): 1 in N player pairs never

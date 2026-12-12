@@ -81,8 +81,9 @@ class FdbLayer {
 	int inject_every = 0; // gold lane: fail every Nth commit attempt ourselves (1020)
 	bool no_retry = false; // never retry a failed commit
 	int64_t commit_timeout_ms = 40; // a tick's transaction (retries included) must land inside this
-	// Read a block's rows back (all its chunks, in order) at a fresh read version.
-	std::string read_block(uint32_t b);
+	// Read a block's rows back (all its chunks, in order) at a fresh read
+	// version. false: FDB would not answer, even after retries.
+	bool read_block(uint32_t b, std::string &out);
 
   private:
 	FDB_database *db_ = nullptr;

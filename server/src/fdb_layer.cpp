@@ -83,12 +83,15 @@ bool FdbLayer::open(const std::string &cluster_file, int buggify_pct) {
 	if (buggify_pct > 0) {
 		// FDB's client buggify: requests fail at random (commit_unknown_result,
 		// transaction_too_old, ...), so every error path in the layer runs. For
-		// correctness runs only; timing checks do not hold under it.
-		int64_t p = buggify_pct;
+		// correctness runs only; timing checks do not hold under it. Every
+		// section is activated, so each run reaches every client fault site;
+		// buggify_pct sets only how often an activated section fires. (At a
+		// random activation one run fired nothing and the next stalled.)
+		int64_t all = 100, p = buggify_pct;
 		check(fdb_network_set_option(FDB_NET_OPTION_CLIENT_BUGGIFY_ENABLE, nullptr, 0), "client_buggify_enable");
-		check(fdb_network_set_option(FDB_NET_OPTION_CLIENT_BUGGIFY_SECTION_ACTIVATED_PROBABILITY, (const uint8_t *)&p, 8), "buggify activated");
+		check(fdb_network_set_option(FDB_NET_OPTION_CLIENT_BUGGIFY_SECTION_ACTIVATED_PROBABILITY, (const uint8_t *)&all, 8), "buggify activated");
 		check(fdb_network_set_option(FDB_NET_OPTION_CLIENT_BUGGIFY_SECTION_FIRED_PROBABILITY, (const uint8_t *)&p, 8), "buggify fired");
-		fprintf(stderr, "fdb: client buggify on, %d%% activated and fired\n", buggify_pct);
+		fprintf(stderr, "fdb: client buggify on, every section activated, %d%% fired\n", buggify_pct);
 	}
 	if (!check(fdb_setup_network(), "setup_network")) return false;
 	std::thread([] {
@@ -252,23 +255,42 @@ bool FdbLayer::finish(BlockTxn &b) {
 	return ok;
 }
 
-std::string FdbLayer::read_block(uint32_t b) {
-	std::string lo = tuple_key("block", b), hi = tuple_key("block", (int64_t)b + 1), out;
+bool FdbLayer::read_block(uint32_t b, std::string &out) {
+	// Retried through on_error like any FDB reader: under buggify the read
+	// itself fails (proxy memory limit, timeouts), and an unread block must
+	// not count as a mismatch. false: still unreadable after the retries.
+	std::string lo = tuple_key("block", b), hi = tuple_key("block", (int64_t)b + 1);
 	FDBTransaction *tr;
-	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return out;
-	set_timeout(tr, 2000);
-	std::string beg = lo;
-	for (int more = 1, iter = 1; more;) {
-		FDBFuture *f = fdb_transaction_get_range(tr, (const uint8_t *)beg.data(), (int)beg.size(), 0, 1, (const uint8_t *)hi.data(),
-		                                         (int)hi.size(), 0, 1, 0, 0, FDB_STREAMING_MODE_WANT_ALL, iter++, 0, 0);
-		wait(f);
-		const FDBKeyValue *kv;
-		int n = 0;
-		if (fdb_future_get_keyvalue_array(f, &kv, &n, &more)) more = 0, n = 0;
-		for (int i = 0; i < n; i++) out.append((const char *)kv[i].value, kv[i].value_length);
-		if (n > 0) beg.assign((const char *)kv[n - 1].key, kv[n - 1].key_length), beg += '\0';
-		fdb_future_destroy(f);
+	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return false;
+	set_timeout(tr, 5000);
+	bool ok = false;
+	for (int attempt = 0; attempt < 20; attempt++) {
+		out.clear();
+		std::string beg = lo;
+		fdb_error_t e = 0;
+		for (int more = 1, iter = 1; more && !e;) {
+			FDBFuture *f = fdb_transaction_get_range(tr, (const uint8_t *)beg.data(), (int)beg.size(), 0, 1, (const uint8_t *)hi.data(),
+			                                         (int)hi.size(), 0, 1, 0, 0, FDB_STREAMING_MODE_WANT_ALL, iter++, 0, 0);
+			(void)fdb_future_block_until_ready(f);
+			const FDBKeyValue *kv;
+			int n = 0;
+			e = fdb_future_get_keyvalue_array(f, &kv, &n, &more);
+			if (!e) {
+				for (int i = 0; i < n; i++) out.append((const char *)kv[i].value, kv[i].value_length);
+				if (n > 0) beg.assign((const char *)kv[n - 1].key, kv[n - 1].key_length), beg += '\0';
+			}
+			fdb_future_destroy(f);
+		}
+		if (!e) {
+			ok = true;
+			break;
+		}
+		FDBFuture *r = fdb_transaction_on_error(tr, e);
+		(void)fdb_future_block_until_ready(r);
+		fdb_error_t e2 = fdb_future_get_error(r);
+		fdb_future_destroy(r);
+		if (e2) break;
 	}
 	fdb_transaction_destroy(tr);
-	return out;
+	return ok;
 }

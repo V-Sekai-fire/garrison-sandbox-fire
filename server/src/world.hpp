@@ -71,7 +71,7 @@ class World : public NetHandler {
 	uint64_t bytes = 0;
 	int colours = 1, blocks_used = 0;
 	int audit_ = 0; // read the blocks back every audit_ ticks (0 = off)
-	uint64_t audited = 0, audit_mismatch = 0, skipped_ticks = 0;
+	uint64_t audited = 0, audit_mismatch = 0, audit_unread = 0, skipped_ticks = 0;
 	bool send_on_failure_ = false; // planted lane: the old, less strict behaviour
 
   private:

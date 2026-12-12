@@ -1001,9 +1001,14 @@ void World::step() {
 		// The audit: what FDB holds for each block must be what this shown tick
 		// wrote. The bots never read FDB, so this is the check that sees a frame
 		// sent for state that was not committed.
+		std::string got;
 		for (int b = 0; b < blocks_used; b++) {
+			if (!fdb_.read_block((uint32_t)b, got)) {
+				audit_unread++;
+				continue;
+			}
 			audited++;
-			if (fdb_.read_block((uint32_t)b) != last_packed_[(size_t)b]) audit_mismatch++;
+			if (got != last_packed_[(size_t)b]) audit_mismatch++;
 		}
 	}
 	auto t2 = std::chrono::steady_clock::now();

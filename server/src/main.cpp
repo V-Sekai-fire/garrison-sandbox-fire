@@ -124,12 +124,12 @@ int main(int argc, char **argv) {
 			double secs = (double)(now - last_report) / 1e9, n = (double)std::max<uint64_t>(ticks, 1);
 			fprintf(stderr,
 			        "tick %u | online %zu | avg sim %.2fms fdb %.2fms fanout %.2fms | worst %.2fms | late %llu | out %.1f MB/s "
-			        "| fdb commits %llu failed %llu rows %llu colour-conflicts %llu retries %llu gave-up %llu injected %llu audit %llu/%llu bad skipped %llu | blocks %d colours %d | conns +%llu -%llu slow-kicks %llu tx-drops %llu\n",
+			        "| fdb commits %llu failed %llu rows %llu colour-conflicts %llu retries %llu gave-up %llu injected %llu audit %llu/%llu bad unread %llu skipped %llu | blocks %d colours %d | conns +%llu -%llu slow-kicks %llu tx-drops %llu\n",
 			        w.tick, w.online, w.sim_ms / n, w.fdb_ms / n, w.fan_ms / n, worst, (unsigned long long)late,
 			        (double)w.bytes / secs / 1e6, (unsigned long long)fdb.commits.load(), (unsigned long long)fdb.failures.load(),
 			        (unsigned long long)fdb.rows.load(), (unsigned long long)fdb.colour_conflicts.load(), (unsigned long long)fdb.retries.load(),
 			        (unsigned long long)fdb.gave_up.load(), (unsigned long long)fdb.injected.load(), (unsigned long long)w.audit_mismatch,
-			        (unsigned long long)w.audited, (unsigned long long)w.skipped_ticks, w.blocks_used, w.colours,
+			        (unsigned long long)w.audited, (unsigned long long)w.audit_unread, (unsigned long long)w.skipped_ticks, w.blocks_used, w.colours,
 			        (unsigned long long)udp.stats.accepted.load(), (unsigned long long)udp.stats.closed.load(),
 			        (unsigned long long)udp.stats.slow_kicks.load(), (unsigned long long)udp.stats.tx_drops.load());
 			w.sim_ms = w.fdb_ms = w.fan_ms = 0;

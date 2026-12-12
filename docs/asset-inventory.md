@@ -11,8 +11,11 @@ from vsrel facts into one glTF 2.1 file. Hard parts are solidcraft solids;
 soft parts are Catmull-Clark cages refined by OpenSubdiv. The browser client
 (6006) draws the models as real 3D in the browser: each glTF 2 / VRM file with
 its MToon materials and its skeleton, with no bake to 2D (operator,
-2026-12-12). Costs are cut at asset build time: Manifold CSG cuts what can not
-be seen, meshoptimizer builds LOD chains and meshlets (Pipeline technology).
+2026-12-12). Real 3D means just enough 3D to fool a player who sees a
+top-down 2D view: the camera stays in a fixed range of angles, so geometry
+that is never seen from that range is cut, and LODs can be coarse. Costs are
+cut at asset build time: Manifold CSG cuts what can not be seen, meshoptimizer
+builds LOD chains and meshlets (Pipeline technology).
 
 Part kinds:
 
@@ -47,8 +50,8 @@ Part kinds:
 | Emscripten | Builds the vsrel runtime to WebAssembly in `build.sh` | 6006 | Planned | |
 | Vehicle flight animation | Client-side bank, climb and glide of the 3D vehicle, chosen from the 2D heading | 6003, 6004, 6006 | Planned (`todo.md`: restore flight sim) | |
 | Real 3D client (WebGL2; the renderer is open) | Draws each glTF 2 / VRM model at runtime with its MToon materials and skeleton; nothing is baked to 2D | operator, 2026-12-12 | Planned | |
-| Manifold CSG (manifold3d) | Build time: intersect decides what can be seen (a body inside its clothes, a part inside a part), subtract cuts it away | operator, 2026-12-12 | Planned | |
-| meshoptimizer LOD | Build time: a simplified LOD chain for each mesh (`meshopt_simplify`, as Godot's import generates LODs); the client picks a LOD by screen-space error | operator, 2026-12-12 | Planned | |
+| Manifold CSG (manifold3d) | Build time: intersect, taken against the fixed camera's range of views, decides what can be seen (soles and undersides, a body inside its clothes, a part inside a part); subtract cuts the rest away | operator, 2026-12-12 | Planned | |
+| meshoptimizer LOD | Build time: a simplified LOD chain for each mesh (`meshopt_simplify`, as Godot's import generates LODs); the client picks a LOD by screen-space error; a model too small to read can be a flat billboard | operator, 2026-12-12 | Planned | |
 | meshoptimizer meshlets | Build time: small clusters of triangles for per-cluster culling and cluster LOD; WebGL2 culls clusters on the CPU, WebGPU could on the GPU | operator, 2026-12-12 | Planned | |
 
 ## Pipeline decisions to settle

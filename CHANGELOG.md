@@ -26,13 +26,21 @@ Order: the unknowns that can stop the plan first.
   404 on the missing release. The install took 27 s for both lanes together.
   Not measured: the official box (systemd starts the service there; the
   container starts `fdbmonitor`).
-- [ ] **L2 FDB commit at 20 Hz.** One transaction a tick that sets one row a
+- [x] **L2 FDB commit at 20 Hz.** One transaction a tick that sets one row a
   player (32-byte key, 64-byte value), committed every 50 ms for 400 ticks.
   Levels: 200, 1,000 and 5,000 players. Seeds 1 to 8 draw the keys and values.
   Success of a seed: commit latency p99 at most 25 ms (half the tick) and no
   commit over 50 ms. Planted lane: one transaction a row (each committed on its
   own) must fail at 1,000 players. Against the desk's FDB 7.4.10, one process,
   memory engine: not the official box, not 8.0.1.
+  Result: `tools/validate/l2_run.sh` (`l2_commit.c`). 200 players: **8 of 8**
+  (p99 2.9 to 10.3 ms, worst commit 33.1 ms). 1,000 players: **8 of 8** (p99
+  17.7 to 18.9 ms, worst 23.7 ms). 5,000 players: **0 of 8** (p99 33.2 to
+  36.9 ms, worst 42.7 ms: under the tick, over half of it). The planted lane
+  failed 8 of 8 at 1,000 players (p50 about 1,070 ms a tick), so the level is
+  calibrated. No cell is partial, so this round has no frontier cell; the limit
+  of one commit of every player row a tick lies between 1,000 and 5,000
+  players on this desk. The planted lane ran 40 ticks a seed, not 400.
 - [x] **L3 FDB C ABI pairing.** A C program built against the installed
   `fdb_c.h` selects the library's own maximum API version, sets, reads back and
   clears a key. Success: the value read equals the value set. Planted lane:
@@ -64,6 +72,13 @@ Order: the unknowns that can stop the plan first.
   to 8 place the units and pick their states. Success of a seed: over 600
   frames in headless Chromium, frame time p99 at most 16.7 ms. Planted lane:
   one live ThorVG animation a unit (no cache) must miss the budget at N = 500.
+
+Next round's candidates for L2 (one attribute each):
+
+- [ ] Commit only the rows that changed this tick (most players stand still).
+- [ ] Split the tick's rows over several transactions committed in parallel.
+- [ ] Run more FDB storage processes on the box's 8 vCPUs.
+- [ ] Add 2,000 and 3,000 players as levels to place the limit.
 
 Winner rule: not used this round (no competing players); each level passes or
 fails on its own.

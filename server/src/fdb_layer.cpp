@@ -226,6 +226,11 @@ bool FdbLayer::finish(BlockTxn &b) {
 			ok = true;
 			break;
 		}
+		if (e == 1031) { // transaction_timed_out: the tick's budget is spent, so no retry
+			timeouts++;
+			gave_up++;
+			break;
+		}
 		if (e == 1020) colour_conflicts++;
 		// FDB's retry loop, capped (5 attempts, inside commit_timeout_ms) so a
 		// tick never waits on FDB past its budget. --no-retry gives up at once.

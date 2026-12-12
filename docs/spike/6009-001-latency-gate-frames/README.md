@@ -44,3 +44,19 @@ Verdict: sending frames on a failed commit removes the held-back ticks, but the
 tick still waits on FDB, so 001a is not enough. 001b puts one latency gate on
 the whole tick's FDB step (read version and every colour's commits share one
 budget) so no tick can wait past it.
+
+001b, runs on PR 32: all 8 seeds passed twice (16 of 16), the second time on
+top of PR 29. Lanes: control, gold, planted and release pass; fuzz failed with
+159 audit mismatches, because `run.sh` passed `--send-on-failure 1` to every
+lane and that flag is the planted lane's lie (frames claim every block
+committed), so the audit counted each missed block.
+
+Fix: `--frames-wait 0` replaces it in `run.sh`. Frames go out without waiting
+for the commit and without claiming it landed, so the audit checks only blocks
+that committed. `--send-on-failure 1` keeps its planted meaning, so the planted
+lane must still find mismatches.
+
+Verdict (pending this run's lanes): one latency gate for the tick's FDB step,
+with frames that do not wait on or claim the commit, passes the conformance
+check; it fixes main's intermittent failure.
+

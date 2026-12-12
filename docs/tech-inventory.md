@@ -110,6 +110,11 @@ benchmark comment):
 Scores move fast: Hell Casino went from 5,000 to 22,000 between runs. The
 minimum targets for Garrison, written before any run that measures them:
 
+- [ ] **T0 seamless**: the bots see one seamless world (the rules: no
+  shards; players next to each other always see each other), with physics on.
+  This is absolute: no score counts without it. AVBD's multiple-world
+  (multi-island) code is broken for this in the cube test today, so physics
+  runs as one world until that is fixed.
 - [ ] **T1 score**: a 5-minute hold of at least 20,000 players (today's #2;
   the cutoff for #5 is 14,000 and rising), 22,000 to keep a margin.
 - [ ] **T2 bytes**: at most 55,000 bytes per player per second at the hold
@@ -133,6 +138,10 @@ and grow only when a level passes 8 of 8 seeds):
 - L2, the physics layer's first step: the AVBD guest (`cube.elf`,
   interactor-avbd-guest) on FlowRV, 16 cubes all awake, one core: 76,447 guest
   instructions a tick, 1.20 ms mean (8% of a 64 Hz tick), 11.3 ms worst.
+- L1 with the commit overlapped (views built while the tick's last commits are
+  in flight): the minimal valid check (200 players, 65 s, seed 1) passes, tick
+  p99 12 ms; bpftrace, 10 s: tick 2 to 4 ms, the commit wait left after the
+  overlap 1 to 2 ms (2 to 4 ms before), views 32 to 64 us.
 - Not measured: anything above 200 players, the two layers together, the
   official box.
 
@@ -174,7 +183,7 @@ and grow only when a level passes 8 of 8 seeds):
 | hidama-logic-store | NetphysTxn concept, tuple codec, `Sha256.h` | 6003 | Upstream (vendored in hidama-netphysd) | ✅ |
 | hidama-logic-language (vsrel/vsirel, KanrenSlang) | Relational logic guest: the codec library (6002); a resident vsirel host over FDB | 6002, 6005, spike 6010 | Upstream (host not written) | ✅ |
 | MuJoCo resident guest (`mjc_world_guest.elf`) | The physics guest `netphysd` already serves | spike 6010 | Upstream (hidama-netphysd) | ✅ |
-| asmjit (on by default, x86_64) | Native digest gate: bit-identical to the compiled build and not slower | 6005 | Planned | |
+| AVBD physics built native (interactor-avbd-guest's native host, not the FlowRV guest) | The physics layer's solver on the box: compiled C++ and Lean, no interpreter and no JIT | operator, 2026-12-11 | Planned | |
 | sealNetphysd check | `netphysd` closure has no fdbserver internals | 6005 | Planned | |
 
 ## Network transport
@@ -234,6 +243,9 @@ Plain UDP, the frozen-core wire: the only transport into the server.
   at tag `archive/webtransport-quic`.
 - [x] Remove OpenUSD (usd.elf) from the codec: one glTF 2.1 file is the
   archive and the shipped asset (6002, 6005).
+
+- [x] Remove asmjit (vetoed, operator 2026-12-11): AVBD is built native
+  instead of JIT-compiling the FlowRV guest.
 
 ### Archived for salvage
 

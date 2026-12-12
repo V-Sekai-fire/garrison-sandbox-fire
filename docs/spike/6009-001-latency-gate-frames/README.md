@@ -59,4 +59,3 @@ lane must still find mismatches.
 Verdict (pending this run's lanes): one latency gate for the tick's FDB step,
 with frames that do not wait on or claim the commit, passes the conformance
 check; it fixes main's intermittent failure.
-

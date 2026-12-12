@@ -30,12 +30,43 @@ it. A first version of an asset is a flat Lottie placeholder, so a feature can
 land before the codec exists. The codec then replaces one placeholder at a
 time, and the check must pass after each change.
 
+## The body: ANNY-SOMA-X fitted to the style
+
+The four human models (the Countess, folk, the Remnant and her folk) share one
+body: ANNY with the SOMA-X rig, fitted to Minions Art's style and skinned.
+
+- **ANNY** (naver/anny): the parametric human. The code is Apache-2.0 and the
+  `mpfb2` data is CC0. Its phenotype parameters (gender, age, muscle, weight,
+  height) set the proportions of each body.
+- **SOMA-X** (nvidia/soma-x, Apache-2.0): a 110-joint template rig with twist
+  joints, and a corrective-blendshape model. Its SMPL files are not used. The
+  assets come from the V-Sekai-fire/interactor-soma-x release.
+- **Fitted to the style**: the ANNY mesh is remade as a low-poly
+  Catmull-Clark cage. It has quad rows at her poly budget, her proportions,
+  and strip UVs on a small texture, as in her models (spike 6011). The cage is
+  the soft part that the codec (6002) refines with OpenSubdiv.
+- **Skinning**: the cage gets the SOMA-X skin weights, transferred from the
+  ANNY mesh. OpenSubdiv interpolates the weights when it refines the cage, so
+  elbows, knees and the twist joints bend smoothly. Hard parts (armour,
+  props, her remade models) are each bound to one bone.
+- Garments (the dress of spike 6011) fit onto this body.
+
+Checks, written before the run:
+
+- [ ] The cage is within the poly budget of her character models, and each
+  vertex's weights sum to 1.
+- [ ] Posed on the SOMA-X rig, the refined body follows the ANNY body posed
+  the same way. The error is measured at the mesh vertices, not on the
+  skeleton.
+- [ ] Planted lane: each vertex bound rigidly to its nearest bone must miss at
+  the elbows, knees and shoulders.
+
 ## Characters
 
 | Asset | Used for | Parts | Variants | States | Validated |
 | --- | --- | --- | --- | --- | --- |
-| The Countess (or Count) | The player | Soft: body, face, hair; hard: armour, props; Lottie: sigil badge | Countess or Count; 5 roles (the role changes the body); 10 abilities (the badge) | idle, walk, use, ride (aboard a vehicle) | |
-| Folk | The garrison's people, mustered at a Port, rallied by COMMAND | Soft: body; hard: tools | TRAIN level (folk grow stronger) | idle, walk, use (cleanse, hold) | |
+| The Countess (or Count) | The player | Soft: the ANNY-SOMA-X body, face, hair; hard: armour, props; Lottie: sigil badge | Countess or Count; 5 roles (the role changes the body); 10 abilities (the badge) | idle, walk, use, ride (aboard a vehicle) | |
+| Folk | The garrison's people, mustered at a Port, rallied by COMMAND | Soft: the ANNY-SOMA-X body; hard: tools | TRAIN level (folk grow stronger) | idle, walk, use (cleanse, hold) | |
 | The Remnant | The rival AI Countess on the seeded jump route | As the Countess, from the same codec | One: fixed role and fixed ability | idle, walk, use (press), ride | |
 | Remnant folk | Her army: they march to the advance cell and press | As folk | One | idle, walk, use (press) | |
 
@@ -130,6 +161,8 @@ that needs it is current.
 
 - [ ] Dungeon: one wall piece, for the fortress. This is a hard part: boxes,
   extrudes and a bevel.
+- [ ] The ANNY-SOMA-X body fitted to the style, with skinning (the body
+  section above).
 - [ ] Dungeon: the other pieces the fortress and the Port need.
 - [ ] RPG: the folk's tools and the Countess's props.
 - [ ] Halloween 1 and 2: the Remnant's props, and the Shrine.

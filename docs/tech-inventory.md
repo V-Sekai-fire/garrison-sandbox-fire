@@ -179,7 +179,6 @@ and grow only when a level passes 8 of 8 seeds):
 | hidama-flowrv | Deterministic RV64GC interpreter for guests; `IIoDriver` seam | 6005, 6010 | Upstream (vendored in hidama-netphysd) | ✅ |
 | hidama-island | Netphys layer (key inventory) | 6003 | Upstream (vendored in hidama-netphysd) | ✅ |
 | hidama-logic-store | NetphysTxn concept, tuple codec, `Sha256.h` | 6003 | Upstream (vendored in hidama-netphysd) | ✅ |
-| MuJoCo resident guest (`mjc_world_guest.elf`) | The physics guest `netphysd` already serves | spike 6010 | Upstream (hidama-netphysd) | ✅ |
 | AVBD physics built native (interactor-avbd-guest's native host, not the FlowRV guest) | The physics layer's solver on the box: compiled C++ and Lean, no interpreter and no JIT | operator, 2026-12-11 | Planned | |
 | sealNetphysd check | `netphysd` closure has no fdbserver internals | 6005 | Planned | |
 
@@ -224,6 +223,9 @@ Plain UDP, the frozen-core wire: the only transport into the server.
 
 - [x] Remove asmjit (vetoed, operator 2026-12-11): AVBD is built native
   instead of JIT-compiling the FlowRV guest.
+- [x] Remove MuJoCo (operator, 2026-12-12): the physics layer is AVBD built
+  native; netphysd's MuJoCo resident guest (`mjc_world_guest.elf`) is not
+  used.
 
 ### Archived for salvage
 

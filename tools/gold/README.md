@@ -14,7 +14,11 @@ missed.
 3. `items.c`: the facts to items, pieces of balanced trees: every pair within
    160 units at a tick (a superset of what the rule looks at), with both
    players' positions over five ticks and whether one was sent the other; and
-   every STATE record with both players' positions.
+   every STATE record with both players' positions. When a player's own
+   position at that tick is missing (a TICK_END lost on the unreliable lane, or
+   the tick of a join), the record is checked against the nearest known one,
+   up to 4 ticks away, with 5 units of movement a tick (plus 0.01 of float
+   rounding: a player moving straight is exactly on that bound).
 4. `gold.vsrel`: the rule, as truth-table relations that run both ways;
    `check.sh` runs every piece on vsrel's native runtime and fails on any
    violation or any incomplete piece.
@@ -26,3 +30,6 @@ Measured 2026-12-12 on the desk, 30 s of 200 players: 1,126,846 pairs and
 2,000 pairs never see each other) the official bot passes (visibility 100.000%)
 and this check finds 1,236 violations. Run backwards, the rule gives exactly the
 sent flags that make a real near pair a violation (tick e not sent: 8 of 16).
+
+CI: `.github/workflows/gold.yml`, on merges to `main` and by hand (about 25
+minutes a mode), not on pull requests.

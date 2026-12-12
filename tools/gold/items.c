@@ -9,6 +9,9 @@
 //      whether a was sent b's position at tick k.
 //   [#'rec, t, o, b, sx, sy, ox, oy, bx, by]
 //      a STATE record: o was sent b at (sx, sy); o and b were at (ox, oy), (bx, by).
+//   [#'recn, t, o, b, sx, sy, ox, oy, go, bx, by, gb]
+//      the same when o's or b's own position at t is missing: the nearest known
+//      ones, go and gb ticks away (a player moves at most 5 units a tick).
 // The rule itself, which pairs must be seen and how often, is gold.vsrel's.
 #define _POSIX_C_SOURCE 200809L // strdup
 #include <stdint.h>
@@ -36,6 +39,17 @@ static const F *find_own(uint32_t t, uint32_t a) {
 		if (own[m].t < t || (own[m].t == t && own[m].a < a)) lo = m + 1; else hi = m;
 	}
 	return lo < nown && own[lo].t == t && own[lo].a == a ? &own[lo] : NULL;
+}
+// The known position nearest tick t, at most 4 ticks away (a TICK_END lost on the
+// unreliable lane, or the tick of a join); *gap is how many ticks away.
+static const F *near_own(uint32_t t, uint32_t a, uint32_t *gap) {
+	for (uint32_t g = 0; g <= 4; g++) {
+		const F *f = find_own(t, a);
+		if (!f && t >= g) f = find_own(t - g, a);
+		if (!f) f = find_own(t + g, a);
+		if (f) { *gap = g; return f; }
+	}
+	return NULL;
 }
 static int was_sent(uint32_t t, uint32_t o, uint32_t b) {
 	F k = {t, o, b, 0, 0};
@@ -69,7 +83,7 @@ int main(int argc, char **argv) {
 	}
 	qsort(own, nown, sizeof *own, cmp_tab);
 	qsort(seen, nseen, sizeof *seen, cmp_tab);
-	long nvis = 0, nrec = 0, rec_unknown = 0;
+	long nvis = 0, nrec = 0, nrecn = 0, rec_unknown = 0;
 	char buf[1024];
 	// pairs: every tick's players, every ordered pair within 160 at e
 	for (size_t i = 0; i < nown;) {
@@ -97,7 +111,14 @@ int main(int argc, char **argv) {
 	// records: every STATE record, with both players' own positions
 	for (size_t i = 0; i < nseen; i++) {
 		const F *S = &seen[i], *O = find_own(S->t, S->a), *B = find_own(S->t, S->b);
-		if (!O || !B) { rec_unknown++; continue; }
+		if (!O || !B) {
+			uint32_t go, gb;
+			O = near_own(S->t, S->a, &go), B = near_own(S->t, S->b, &gb);
+			if (!O || !B) { rec_unknown++; continue; }
+			snprintf(buf, sizeof buf, "[#'recn, %u, %u, %u, %.9f, %.9f, %.9f, %.9f, %u.0, %.9f, %.9f, %u.0]", S->t, S->a, S->b, S->x, S->y, O->x, O->y, go, B->x, B->y, gb);
+			item(strdup(buf)), nrecn++;
+			continue;
+		}
 		snprintf(buf, sizeof buf, "[#'rec, %u, %u, %u, %.9f, %.9f, %.9f, %.9f, %.9f, %.9f]", S->t, S->a, S->b, S->x, S->y, O->x, O->y, B->x, B->y);
 		item(strdup(buf)), nrec++;
 	}
@@ -110,6 +131,6 @@ int main(int argc, char **argv) {
 		tree(o, lo, lo + piece < nitems ? lo + piece : nitems);
 		fputc('\n', o), fclose(o);
 	}
-	fprintf(stderr, "items: %ld pairs, %ld records (%ld with a position missing), %zu pieces of %zu\n", nvis, nrec, rec_unknown, np, piece);
+	fprintf(stderr, "items: %ld pairs, %ld records, %ld records bounded by a nearby tick, %ld unchecked (no position within 4 ticks), %zu pieces of %zu\n", nvis, nrec, nrecn, rec_unknown, np, piece);
 	return 0;
 }

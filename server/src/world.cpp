@@ -970,6 +970,7 @@ void World::build_view(size_t v, Scratch &sc) {
 			uint32_t q = items_[k];
 			if (q == v) continue;
 			uint32_t id = gid_[k];
+			if (plant_split_ && split_pair(ids_[v], id)) continue; // planted split brain: this pair never sees each other
 			bool seen = stamp_[q] == (was | id);
 			if (!seen && d2 > AOI * AOI) continue;
 			stamp_[q] = kept | id;

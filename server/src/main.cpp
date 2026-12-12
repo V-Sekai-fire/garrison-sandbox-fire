@@ -12,6 +12,7 @@
 //   --no-retry 1  never retry a failed commit
 //   --commit-timeout-ms T  a tick's transaction must land within T ms (default 40; 0 = none)
 //   --send-on-failure 1  planted lane: send a tick's frames even if its commit failed
+//   --plant-split N  planted defect (tools/gold): 1 in N player pairs never see each other
 //   --fdb-budget-ms N  RFD66606-6009: ms a tick may block on FDB in all (CPU work not counted)
 //   --frames-wait 0  RFD66606-6009: send frames without waiting for or claiming the commit
 //   --early-release 1  planted lane: a block drops a crossing player before its destination is confirmed
@@ -104,6 +105,7 @@ int main(int argc, char **argv) {
 	fdb.no_retry = atoi(arg(argc, argv, "--no-retry", "0")) != 0;
 	fdb.commit_timeout_ms = atoi(arg(argc, argv, "--commit-timeout-ms", "40"));
 	w.send_on_failure_ = atoi(arg(argc, argv, "--send-on-failure", "0")) != 0;
+	w.plant_split_ = (uint32_t)atoi(arg(argc, argv, "--plant-split", "0")); // tools/gold planted defect
 	w.frames_wait_ = atoi(arg(argc, argv, "--frames-wait", "1")) != 0;
 	w.fdb_budget_ms_ = atoi(arg(argc, argv, "--fdb-budget-ms", "0"));
 	w.early_release_ = atoi(arg(argc, argv, "--early-release", "0")) != 0;

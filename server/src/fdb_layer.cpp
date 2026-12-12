@@ -112,11 +112,28 @@ bool FdbLayer::reset() {
 	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return false;
 	int64_t timeout = 10000;
 	set_timeout(tr, timeout);
-	fdb_transaction_clear_range(tr, (const uint8_t *)b.data(), (int)b.size(), (const uint8_t *)e.data(), (int)e.size());
-	FDBFuture *f = fdb_transaction_commit(tr);
-	wait(f);
-	bool ok = check(fdb_future_get_error(f), "reset");
-	fdb_future_destroy(f);
+	// FDB's retry loop, inside the 10 s timeout: under buggify a retryable
+	// error (proxy memory limit) must not stop the server before it starts.
+	bool ok = false;
+	for (;;) {
+		fdb_transaction_clear_range(tr, (const uint8_t *)b.data(), (int)b.size(), (const uint8_t *)e.data(), (int)e.size());
+		FDBFuture *f = fdb_transaction_commit(tr);
+		wait(f);
+		fdb_error_t err = fdb_future_get_error(f);
+		fdb_future_destroy(f);
+		if (!err) {
+			ok = true;
+			break;
+		}
+		FDBFuture *r = fdb_transaction_on_error(tr, err);
+		wait(r);
+		fdb_error_t err2 = fdb_future_get_error(r);
+		fdb_future_destroy(r);
+		if (err2) {
+			check(err2, "reset");
+			break;
+		}
+	}
 	fdb_transaction_destroy(tr);
 	return ok;
 }

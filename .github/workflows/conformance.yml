@@ -15,6 +15,9 @@ on:
       probe:
         description: training probe, players held at a fixed load on 8 seeds (0 = off)
         default: "0"
+      base:
+        description: the probe's base ref, run on the same runner as this ref
+        default: main
       profile:
         description: BPF-profile the server at each ramp step
         type: boolean
@@ -131,11 +134,32 @@ jobs:
           path: bot
       - name: Clean Ubuntu 24.04 box, install.sh, build.sh
         run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
-      - name: run.sh and the probe
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.base }}
+          path: entry/.base
+      - name: build.sh for the base, in the same box
+        run: docker exec -u entrant -e HOME=/home/entrant -w /entry/.base box timeout 600 bash ./build.sh
+      - name: run.sh and the probe, base and candidate on this runner
         env:
           PROBE_N: ${{ inputs.probe }}
           PROFILE: ${{ inputs.profile }}
-        run: bash entry/tools/ci/check.sh "$GITHUB_WORKSPACE/entry" ${{ matrix.seed }} probe
+          SEED: ${{ matrix.seed }}
+        # one run each, on the same runner; odd seeds run the base first
+        run: |
+          order="base cand"; [ $((SEED % 2)) = 0 ] && order="cand base"
+          for side in $order; do
+            dir=/entry; [ "$side" = base ] && dir=/entry/.base
+            WORKDIR=$dir bash entry/tools/ci/check.sh "$GITHUB_WORKSPACE/entry" "$SEED" probe || true
+            docker exec -u 0 box pkill -u entrant || true
+            for _ in $(seq 1 30); do docker exec box pgrep -u entrant >/dev/null || break; sleep 1; done
+            mv out "out-$side"
+          done
+          b=$(grep -oE "[0-9.]+ per 1,000" out-base/probe.txt | cut -d' ' -f1)
+          c=$(grep -oE "[0-9.]+ per 1,000" out-cand/probe.txt | cut -d' ' -f1)
+          line="paired, seed $SEED, order $order: base $b, candidate $c cores per 1,000 players: change $(python3 -c "print(f'{($c - $b) / $b * 100:+.1f}%')")"
+          echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p out && mv out-base out-cand out/ && echo "$line" >out/paired.txt
       - if: always()
         uses: actions/upload-artifact@v6
         with:

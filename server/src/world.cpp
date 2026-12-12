@@ -855,9 +855,7 @@ void World::run_block(size_t b) {
 // so the commit latency is hidden behind work; frames still go out only after
 // the last commit.
 void World::commit_start() {
-	if (fdb_budget_ms_ > 0)
-		fdb_.deadline_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() +
-		                   (int64_t)fdb_budget_ms_ * 1000000;
+	fdb_.wait_left_ns = fdb_budget_ms_ > 0 ? (int64_t)fdb_budget_ms_ * 1000000 : -1; // RFD66606-6009 gate
 	colour_blocks();
 	BlockTxn &w = txns_[(size_t)blocks_total_];
 	for (uint32_t id : gone_) w.clear_name(id);
@@ -908,7 +906,7 @@ bool World::commit_finish() {
 	BlockTxn &w = txns_[(size_t)blocks_total_];
 	if (!w.empty()) ok &= fdb_.finish(w);
 	commit_ok_ = true;
-	fdb_.deadline_ns = 0;
+	fdb_.wait_left_ns = -1;
 	return ok;
 }
 

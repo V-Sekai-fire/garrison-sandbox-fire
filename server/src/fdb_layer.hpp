@@ -81,6 +81,11 @@ class FdbLayer {
 	int inject_every = 0; // gold lane: fail every Nth commit attempt ourselves (1020)
 	bool no_retry = false; // never retry a failed commit
 	int64_t commit_timeout_ms = 40; // a tick's transaction (retries included) must land inside this
+	// Spike 6009-001b: one latency gate for a whole tick's FDB step. While set
+	// (steady-clock ns), read_version and every transaction started get at most
+	// the time left, and a transaction is not started once it is spent. 0: off.
+	int64_t deadline_ns = 0;
+	int64_t left_ms(int64_t cap) const; // min(cap, time left), at least 1; cap when off
 	// Read a block's rows back (all its chunks, in order) at a fresh read
 	// version. false: FDB would not answer, even after retries.
 	bool read_block(uint32_t b, std::string &out);

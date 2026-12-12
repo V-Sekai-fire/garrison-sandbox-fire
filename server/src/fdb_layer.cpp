@@ -182,10 +182,17 @@ FdbLayer::Warm FdbLayer::warm(double min_s, double max_s, int streak, double max
 	return w;
 }
 
+int64_t FdbLayer::left_ms(int64_t cap) const {
+	if (!deadline_ns) return cap;
+	int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+	int64_t left = (deadline_ns - now) / 1000000;
+	return std::max<int64_t>(1, std::min(cap, left));
+}
+
 int64_t FdbLayer::read_version() {
 	FDBTransaction *tr;
 	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return -1;
-	set_timeout(tr, 1000);
+	set_timeout(tr, left_ms(1000));
 	FDBFuture *f = fdb_transaction_get_read_version(tr);
 	wait(f);
 	int64_t v = -1;
@@ -197,8 +204,9 @@ int64_t FdbLayer::read_version() {
 
 void FdbLayer::start(BlockTxn &b, int64_t rv) {
 	if (!b.tr_) {
+		if (deadline_ns && left_ms(commit_timeout_ms) <= 1) return; // the tick's gate is spent: the next tick's commit is the next viable entry
 		if (!check(fdb_database_create_transaction(db_, &b.tr_), "create_transaction")) return;
-		set_timeout(b.tr_, commit_timeout_ms);
+		set_timeout(b.tr_, left_ms(commit_timeout_ms));
 		b.attempts_ = 0;
 		if (rv >= 0) fdb_transaction_set_read_version(b.tr_, rv);
 	}

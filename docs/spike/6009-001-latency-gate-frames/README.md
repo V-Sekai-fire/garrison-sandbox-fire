@@ -16,6 +16,15 @@ still suffer; 001b removes that wait if 001a is not enough.
 Baseline: main at f373b8d failed seed 6 and seed 8 in PR 29's gate (missed ticks
 5.71%, 133 and 12 late USE).
 
+## 001b: one latency gate for the tick
+
+001a plus `--fdb-budget-ms 20`: the tick's whole FDB step (the read version of
+each colour and every commit) shares one 20 ms budget from the start of
+`commit_start`. Each call gets at most the time left, and a block whose budget
+is spent is not started; the next tick's commit writes the whole block again,
+so it is the next viable entry. No tick can wait on FDB past the gate, so the
+1 s `read_version` stall and the two-colour 80 ms ticks of 001a cannot happen.
+
 ## Results
 
 001a, run 49014282282 (PR 31): seeds 1-6 and 8 pass, seed 7 fails. The same

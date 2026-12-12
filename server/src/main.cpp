@@ -12,6 +12,7 @@
 //   --no-retry 1  never retry a failed commit
 //   --commit-timeout-ms T  a tick's transaction must land within T ms (default 40; 0 = none)
 //   --send-on-failure 1  planted lane: send a tick's frames even if its commit failed
+//   --fdb-budget-ms N  spike 6009-001b: one latency gate for a tick's whole FDB step
 //   --early-release 1  planted lane: a block drops a crossing player before its destination is confirmed
 //   --buggify P   FDB client buggify at P percent (correctness runs only)
 //   --threads N   tick cores (default: the cores this process may run on)
@@ -102,6 +103,7 @@ int main(int argc, char **argv) {
 	fdb.no_retry = atoi(arg(argc, argv, "--no-retry", "0")) != 0;
 	fdb.commit_timeout_ms = atoi(arg(argc, argv, "--commit-timeout-ms", "40"));
 	w.send_on_failure_ = atoi(arg(argc, argv, "--send-on-failure", "0")) != 0;
+	w.fdb_budget_ms_ = atoi(arg(argc, argv, "--fdb-budget-ms", "0"));
 	w.early_release_ = atoi(arg(argc, argv, "--early-release", "0")) != 0;
 	if (w.audit_ || fdb.inject_every || fdb.no_retry)
 		fprintf(stderr, "fault lanes: audit every %d ticks, inject-fail every %d, no-retry %d\n", w.audit_, fdb.inject_every, (int)fdb.no_retry);

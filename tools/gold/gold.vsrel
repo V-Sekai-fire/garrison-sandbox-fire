@@ -116,6 +116,31 @@ relation gold_rec(item, ev):
       exact == false
       ev == [#'inexact, t, o, b]
 
+// A STATE record whose observer's or target's own position at t is missing: the
+// nearest known ones, go and gb ticks away. A player moves at most 5 units a
+// tick (exactly 5 when moving straight, so 0.01 of float rounding is allowed),
+// so beyond 155.5 is certain only past 155.5 + 5 (go + gb), and the sent
+// position must lie within 5 gb of the target's known one.
+relation gold_recn(item, ev):
+  fresh (t, o, b, sx, sy, ox, oy, go, bx, by, gb, slack, far, lim, out, rb, near, lim2):
+    [t, o, b, sx, sy, ox, oy, go, bx, by, gb] == item
+    slack == math/add(math/mul(5.0, math/add(go, gb)), 0.01)
+    far == math/add(155.5, slack)
+    lim == math/mul(far, far)
+    within(ox, oy, bx, by, lim, out)
+    rb == math/add(math/mul(5.0, gb), 0.01)
+    lim2 == math/mul(rb, rb)
+    within(sx, sy, bx, by, lim2, near)
+    conde
+    | out == true
+      near == true
+      ev == []
+    | out == false
+      ev == [#'beyond, t, o, b]
+    | out == true
+      near == false
+      ev == [#'inexact, t, o, b]
+
 relation gold_feed(tree, evs):
   fresh (k, rest):
     [k, & rest] == tree
@@ -130,3 +155,5 @@ relation gold_feed(tree, evs):
       gold_vis(rest, evs)
     | k == #'rec
       gold_rec(rest, evs)
+    | k == #'recn
+      gold_recn(rest, evs)

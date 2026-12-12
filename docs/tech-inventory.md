@@ -226,7 +226,7 @@ Plain UDP, the frozen-core wire: the only transport into the server.
 | --- | --- | --- | --- | --- |
 | AsyncAPI 3.1 | The wire contract | spike 6007, `todo.md` | Spike (only `package.json` with js-yaml) | |
 | Nix flakes, nixpkgs (`flake.nix`, `flake.lock`) | The devshell `install.sh` realises (Determinate installer, `--init none`): g++ and FoundationDB 8.0.1 | 6005 | In the tree | ✅ |
-| FlakeHub | Publishing the flake | 6005 | Planned | |
+| Cachix | The flake's binary cache (replaces FlakeHub, operator 2026-12-11) | 6005 | Planned | |
 | CMake, Ninja | Builds `netphysd` and the tools | 6005 | Upstream (hidama-netphysd) | |
 | git subrepo | Vendors the hidama trees and this entry | AGENTS.md | In use | ✅ |
 | prek, markdownlint-cli2 | Markdown gate on this repository | `prek.toml` | In use | ✅ |

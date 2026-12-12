@@ -47,7 +47,6 @@ class BlockTxn {
 	std::vector<std::pair<std::string, std::string>> ranges_; // read+write conflict ranges
 	FDB_transaction *tr_ = nullptr;
 	FDB_future *f_ = nullptr;
-	int attempts_ = 0;
 };
 
 class FdbLayer {
@@ -80,7 +79,11 @@ class FdbLayer {
 	std::atomic<uint64_t> retries{0}, gave_up{0}, injected{0};
 	int inject_every = 0; // gold lane: fail every Nth commit attempt ourselves (1020)
 	bool no_retry = false; // never retry a failed commit
-	int64_t commit_timeout_ms = 40; // a tick's transaction (retries included) must land inside this
+	// A safety bound only, so a dead cluster cannot hang the tick: the tick
+	// waits for its commits (backpressure, one in flight per block). A short
+	// timeout turned slow commits into failures, cancelled and re-sent work,
+	// and filled FDB's proxy queue.
+	int64_t commit_timeout_ms = 5000;
 	// Read a block's rows back (all its chunks, in order) at a fresh read
 	// version. false: FDB would not answer, even after retries.
 	bool read_block(uint32_t b, std::string &out);

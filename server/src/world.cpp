@@ -682,11 +682,11 @@ void World::encode_and_grid() {
 	std::sort(keys_.begin(), keys_.end());
 	keys_.resize(online);
 	size_t m = keys_.size();
-	items_.resize(m), px_.resize(m), py_.resize(m), gid_.resize(m), fl_.resize(m);
+	items_.resize(m), px_.resize(m), py_.resize(m), gid_.resize(m), fl_.resize(m), grec_.resize(m);
 	pool_.parallel_for(m, [&](size_t lo, size_t hi, int) {
 		for (size_t j = lo; j < hi; j++) {
 			uint32_t q = (uint32_t)keys_[j];
-			items_[j] = q, px_[j] = xs_[q], py_[j] = ys_[q], gid_[j] = ids_[q];
+			items_[j] = q, px_[j] = xs_[q], py_[j] = ys_[q], gid_[j] = ids_[q], grec_[j] = recs_[q];
 			uint8_t f = 0;
 			if (changed_[q]) f |= FL_CHANGED;
 			if (chat_idx_[q] != NONE) f |= FL_CHAT;
@@ -976,8 +976,9 @@ void World::build_view(size_t v, Scratch &sc) {
 			stamp_[q] = kept | id;
 			view.vis_new.push_back({q, id});
 			uint8_t f = fl_[k];
-			if (!seen) enters_.push_back(q), sends_.push_back(q);
-			else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
+			// sends_ holds grid slots (k), so the records copy in grid order
+			if (!seen) enters_.push_back(q), sends_.push_back((uint32_t)k);
+			else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back((uint32_t)k);
 			if ((f & FL_CHAT) && d2 <= AOI * AOI) chat_from_.push_back(q);
 		}
 	}
@@ -993,12 +994,17 @@ void World::build_view(size_t v, Scratch &sc) {
 		size_t m = std::min(STATE_MAX_RECORDS, sends_.size() - i);
 		size_t a = begin(st, op::S_STATE);
 		put(st, tick), put(st, (uint16_t)m);
-		for (size_t j = i; j < i + m; j++) st.insert(st.end(), recs_[sends_[j]].begin(), recs_[sends_[j]].end());
+		size_t at = st.size();
+		st.resize(at + m * STATE_RECORD);
+		uint8_t *o = st.data() + at;
+		for (size_t j = i; j < i + m; j++, o += STATE_RECORD) std::memcpy(o, grec_[sends_[j]].data(), STATE_RECORD);
 		end(st, a);
 	}
 	bobs_.clear();
-	for (uint32_t q : sends_)
+	for (uint32_t k : sends_) {
+		uint32_t q = items_[k];
 		if (bob_[q].first || bob_[q].second) bobs_.push_back({ids_[q], bob_[q]});
+	}
 	for (size_t i = 0; i < bobs_.size(); i += BOBBERS_MAX) {
 		size_t m = std::min(BOBBERS_MAX, bobs_.size() - i);
 		size_t a = begin(st, op::S_BOBBERS);

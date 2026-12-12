@@ -149,6 +149,7 @@ class World : public NetHandler {
 	std::vector<uint32_t> start_, items_, gid_;
 	std::vector<uint64_t> keys_;
 	std::vector<float> px_, py_;
+	std::vector<std::array<uint8_t, STATE_RECORD>> grec_; // recs_ in grid order: build_view copies them in sequence
 	std::vector<uint8_t> fl_;
 	std::vector<float> stock_;
 	HotspotPath big_;

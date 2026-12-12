@@ -106,14 +106,35 @@ licence file. The Food pack was checked.
 | Free models from B-day Stream | 2020-05 | 29 small low-poly models | Props | <https://www.patreon.com/posts/36587566> |
 | Fish (free models pack) | 2017-12 | Fish from components | Tidepool's fish (the locked minimum) | <https://www.patreon.com/posts/15886388> |
 
+Decided by the operator on 2026-12-11: yes to her free packs, under CC BY 4.0
+with credit. Her models are references. Each one is remade in SolidCraft,
+from vsrel facts through the codec (6002); her FBX files are not imported.
+
 Rules for using them:
 
 - Credit "Minions Art" with a link for every pack used. CC BY 4.0 requires
   it, and it costs nothing under the Patron-only terms.
-- Commit no pack files to this repository. A bake step downloads a pack and
-  makes our assets from it.
+- Commit no pack files to this repository. Her files are references for a
+  remake and are kept outside the tree.
+- A remake follows spike 6011: a SolidCraft script for the parts, our own UVs
+  and textures, and a score against her model's renders under the colour
+  checker rule.
 - Use nothing related to Astro Kat. That includes the "Astro Kat: Character
   Design" free models.
+
+## Remakes in SolidCraft
+
+One remake at a time, simplest first (Gall's law). Each remake lands only when
+its score passes, and it replaces a flat Lottie placeholder only when the step
+that needs it is current.
+
+- [ ] Dungeon: one wall piece, for the fortress. This is a hard part: boxes,
+  extrudes and a bevel.
+- [ ] Dungeon: the other pieces the fortress and the Port need.
+- [ ] RPG: the folk's tools and the Countess's props.
+- [ ] Halloween 1 and 2: the Remnant's props, and the Shrine.
+- [ ] Nature and Fall Nature: dressing for the strata.
+- [ ] Food and Potions: the Mill, Resource icons and Magic-role props.
 
 ## Counts
 
@@ -134,12 +155,10 @@ Rules for using them:
 - [ ] Whether a TRAIN level or tier changes the model or only its badge.
 - [ ] Whether Count and Countess are one body set by facts or two.
 - [ ] How the Remnant looks different from a player: palette, model or both.
-- [ ] Confirm with Minions Art that the free asset packs are "Tutorials"
-  under CC BY 4.0. If they are not, the Patron-only terms apply: use them in
-  the game, never re-sell them.
-- [ ] The packs are FBX meshes, and the codec (6002) makes parts from vsrel
-  facts. Decide whether a pack mesh is a reference to remake (as spike 6011
-  does), or a third part kind beside hard and soft.
+- [x] Her free packs are used under CC BY 4.0 with credit (the operator's
+  yes, 2026-12-11).
+- [x] A pack model is a reference that is remade in SolidCraft, not a third
+  part kind. The codec keeps two kinds, hard and soft.
 - [ ] Spike 6011 (PR #8) remakes a garment in SolidCraft. It is the first test
   of the hard and soft parts path, for example for the Countess's dress.
 

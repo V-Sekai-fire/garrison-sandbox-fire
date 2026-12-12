@@ -12,7 +12,7 @@ for _ in $(seq 1 120); do PID=$(pgrep -f '^build/garrison-server' | head -1); [ 
 sleep 40 # into the first step's judged window
 i=0
 while [ -e /proc/"$PID" ]; do # not kill -0: the server is another user
-	on=$(grep -E "^tick [0-9]+ \|" out/server.log 2>/dev/null | tail -1 | grep -oE "online [0-9]+" | cut -d' ' -f2)
+	on=$(grep -E "^tick [0-9]+ \|" out/server.log 2>/dev/null | tail -1 | grep -oE "online [0-9]+" | cut -d' ' -f2 || true)
 	# shellcheck disable=SC2024 # the file is meant to be the runner's
 	sudo bpftrace -q -e "
 profile:hz:199 /pid == $PID/ { @top[ustack(perf, 1), kstack(2)] = count(); @thread[comm] = count(); }

@@ -21,7 +21,7 @@ if [ "$MODE" = probe ]; then # the training signal: server CPU at a fixed load
 	(	for _ in $(seq 1 120); do P=$(pgrep -f '^build/garrison-server' | head -1); [ -n "$P" ] && break; sleep 1; done
 		hz=$(getconf CLK_TCK)
 		while [ -e /proc/"$P" ]; do # not kill -0: the server is another user
-			on=$(grep -E "^tick [0-9]+ \|" out/server.log | tail -1 | grep -oE "online [0-9]+" | cut -d' ' -f2)
+			on=$(grep -E "^tick [0-9]+ \|" out/server.log | tail -1 | grep -oE "online [0-9]+" | cut -d' ' -f2 || true)
 			echo "$(date +%s.%N) ${on:-0} $(awk -v hz="$hz" '{print ($14 + $15) / hz}' /proc/"$P"/stat)"
 			sleep 5
 		done >out/cpu.txt ) &
@@ -35,10 +35,9 @@ fi
 if [ "$MODE" = check ]; then
 	bot/tide-bot --port 7000 --seed "$SEED" --bot-seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" \
 		--mode check --count 200 --secs 120 >out/bot.log 2>&1 || rc=$?
-elif [ "$MODE" = probe ]; then # half the players, then all, a minute apart; then 60 s judged
-	h=$((PROBE_N / 2))
+elif [ "$MODE" = probe ]; then # up to PROBE_N at the ramp's pace (1,000 a minute), then 60 s judged
 	bot/tide-bot --port 7000 --seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" --mode hold \
-		--count "$PROBE_N" --secs 60 --start "$h" --step "$h" --step-secs 60 >out/bot.log 2>&1 || rc=$?
+		--count "$PROBE_N" --secs 60 --start 1000 --step 1000 --step-secs 60 >out/bot.log 2>&1 || rc=$?
 else
 	# shellcheck disable=SC2086
 	bot/tide-bot --port 7000 --seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" \
@@ -47,7 +46,7 @@ fi
 "$DOCKER" exec -u 0 box bash -c 'cat /tmp/garrison-fdb.*/log/*.xml /dev/shm/garrison-fdb.*/log/*.xml 2>/dev/null' | \
 	grep -E 'Type="[A-Za-z]*(Slow|Stall|Delay|Flush|Compaction|Throttl|Overload|Recovery)' >out/fdb-events.xml || true
 if [ -n "${CPU:-}" ]; then
-	kill "$CPU" 2>/dev/null
+	kill "$CPU" 2>/dev/null || true
 	# cores used while all PROBE_N players were online (the judged window)
 	awk -v n="$PROBE_N" -v rc="$rc" '$2 >= 0.99 * n { if (!t0) {t0 = $1; c0 = $3} t1 = $1; c1 = $3 }
 		END { cores = (t1 > t0) ? (c1 - c0) / (t1 - t0) : 0
@@ -55,7 +54,7 @@ if [ -n "${CPU:-}" ]; then
 	cat out/probe.txt >>"$GITHUB_STEP_SUMMARY"
 fi
 if [ -n "${PROF:-}" ]; then # the profiler runs while the server does; stop it
-	kill "$PROF" 2>/dev/null
+	kill "$PROF" 2>/dev/null || true
 	sudo pkill -f "^bpftrace -q" 2>/dev/null || true
 	python3 "$ENTRY/tools/ci/profile_summary.py" out/profile >out/profile/summary.txt
 	cat out/profile/summary.txt

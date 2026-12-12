@@ -4,11 +4,13 @@
 ## and textures and draws them with the Compatibility renderer (Godot's WebGL2
 ## path).
 ##   godot --path tools/usd --rendering-method gl_compatibility -s usd_sheet.gd -- \
-##     <pack dir> <out dir> res://usd.elf
-## Writes <out>/<model>.png (384 x 256: the model left, the chart right) and
-## prints one JSON line a model with its chart CIEDE2000 mean and max. The
-## first model is also drawn with the Filmic tonemapper, the planted lane,
-## which must miss.
+##     <pack dir> <out dir> res://usd.elf [views]
+## Views come from Pixal3D's sphere_hammersley_sequence (TencentARC/Pixal3D,
+## data_toolkit/utils.py, Apache-2.0) with a fixed offset (0, 0), default 8.
+## Writes <out>/<model>_v<k>.png (384 x 256: the model left, the chart right)
+## and prints one JSON line a model with its worst chart CIEDE2000 mean and
+## max over its views. The first model's first view is also drawn with the
+## Filmic tonemapper, the planted lane, which must miss.
 extends SceneTree
 
 const W := 384
@@ -47,18 +49,44 @@ func _run() -> void:
 		if FileAccess.file_exists(a[0].path_join(d).path_join(d + ".usda")):
 			models.append(d)
 	models.sort()
+	var views: int = int(a[3]) if a.size() > 3 else 8
 	var first := true
 	for m in models:
-		var r := await _model(a[0].path_join(m), m, a[1], false)
+		var r := await _model(a[0].path_join(m), m, a[1], views, first)
+		first = false
 		print(JSON.stringify(r))
-		if first:
-			first = false
-			var p := await _model(a[0].path_join(m), m, a[1], true)
-			print(JSON.stringify({"planted_filmic": p.get("chart_mean", -1), "max": p.get("chart_max", -1)}))
 	quit()
 
 
-func _model(dir: String, model: String, out: String, planted: bool) -> Dictionary:
+## Pixal3D's low-discrepancy view sequence, as in its data_toolkit/utils.py.
+const PRIMES := [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53]
+
+
+static func _radical_inverse(base: int, n: int) -> float:
+	var val := 0.0
+	var inv_base := 1.0 / base
+	var inv_base_n := inv_base
+	while n > 0:
+		var digit := n % base
+		val += digit * inv_base_n
+		n /= base
+		inv_base_n *= inv_base
+	return val
+
+
+## Returns [yaw (phi), pitch (theta)] in radians, Z up as in Pixal3D.
+static func _sphere_hammersley_sequence(n: int, num_samples: int, offset := Vector2.ZERO) -> Array:
+	var u := float(n) / num_samples
+	var v := _radical_inverse(PRIMES[0], n)
+	u += offset.x / num_samples
+	v += offset.y
+	u = 2 * u if u < 0.25 else 2.0 / 3.0 * u + 1.0 / 3.0
+	var theta := acos(1 - 2 * u) - PI / 2
+	var phi := v * 2 * PI
+	return [phi, theta]
+
+
+func _model(dir: String, model: String, out: String, views: int, plant: bool) -> Dictionary:
 	sb.vmcall("usd_asset_clear")
 	sb.vmcall("usd_asset", model + ".usda", FileAccess.get_file_as_bytes(dir.path_join(model + ".usda")))
 	for f in DirAccess.get_files_at(dir.path_join("meshes")):
@@ -105,12 +133,23 @@ func _model(dir: String, model: String, out: String, planted: bool) -> Dictionar
 		mi.material_override = mats[mid]
 		holder.add_child(mi)
 	sb.vmcall("usd_close")
-	var img: Image = await _shot(holder, planted)
+	var worst_mean := 0.0
+	var worst_max := 0.0
+	var res := {"model": model, "meshes": n, "views": views}
+	for k in views:
+		var yp := _sphere_hammersley_sequence(k, views)
+		var img: Image = await _shot(holder, false, yp[0], yp[1])
+		img.save_png(out.path_join("%s_v%d.png" % [model, k]))
+		var s := _score(img)
+		worst_mean = maxf(worst_mean, s[0])
+		worst_max = maxf(worst_max, s[1])
+		if plant and k == 0:
+			var pimg: Image = await _shot(holder, true, yp[0], yp[1])
+			res["planted_filmic"] = snappedf(_score(pimg)[0], 0.001)
 	holder.free()
-	if not planted:
-		img.save_png(out.path_join(model + ".png"))
-	var s := _score(img)
-	return {"model": model, "meshes": n, "chart_mean": snappedf(s[0], 0.001), "chart_max": snappedf(s[1], 0.001)}
+	res["chart_mean"] = snappedf(worst_mean, 0.001)
+	res["chart_max"] = snappedf(worst_max, 0.001)
+	return res
 
 
 func _material(mid: int) -> Material:
@@ -134,7 +173,7 @@ func _material(mid: int) -> Material:
 var chart_px := []  # patch centres in pixels
 
 
-func _shot(node: Node3D, planted: bool) -> Image:
+func _shot(node: Node3D, planted: bool, yaw: float, pitch: float) -> Image:
 	var env := WorldEnvironment.new()
 	env.environment = Environment.new()
 	env.environment.background_mode = Environment.BG_COLOR
@@ -145,8 +184,6 @@ func _shot(node: Node3D, planted: bool) -> Image:
 	vp.add_child(env)
 	vp.add_child(node)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-50, 35, 0)
-	vp.add_child(sun)
 	var box := AABB()
 	var first := true
 	for mi in node.get_children():
@@ -163,7 +200,13 @@ func _shot(node: Node3D, planted: bool) -> Image:
 	# The model in the left 256 px: shift the frame right by half the chart strip.
 	cam.h_offset = 0.0
 	vp.add_child(cam)
-	cam.look_at_from_position(c + Vector3(1, 0.75, 1.2).normalized() * r / sin(deg_to_rad(17.5)), c)
+	# Pixal3D's camera direction (cos yaw cos pitch, sin yaw cos pitch, sin pitch), Z up, turned to Godot's Y up.
+	var dir := Vector3(cos(yaw) * cos(pitch), sin(pitch), -sin(yaw) * cos(pitch))
+	var up := Vector3.UP if absf(dir.dot(Vector3.UP)) < 0.99 else Vector3.BACK
+	cam.look_at_from_position(c + dir * r / sin(deg_to_rad(17.5)), c, up)
+	# The sun keeps one place relative to the camera, so every view is lit alike.
+	sun.basis = cam.global_transform.basis * Basis.from_euler(Vector3(deg_to_rad(-35), deg_to_rad(30), 0))
+	vp.add_child(sun)
 	var right := cam.global_transform.basis.x
 	var half_w_world := (r / sin(deg_to_rad(17.5))) * tan(deg_to_rad(17.5)) * float(W) / H
 	cam.global_position += right * half_w_world * (float(CW) / W)

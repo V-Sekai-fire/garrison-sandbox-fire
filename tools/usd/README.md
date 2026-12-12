@@ -66,14 +66,23 @@ scored with CIEDE2000 against the patch's Lab D50 value. The first model of a
 pack is drawn again with the Filmic tonemapper: that is the planted lane,
 and it must miss.
 
+The views come from Pixal3D's `sphere_hammersley_sequence`
+(TencentARC/Pixal3D, `data_toolkit/utils.py`, Apache-2.0), 8 a model by
+default, with the offset fixed at (0, 0) so a run repeats. Pixal3D's camera
+direction (cos yaw cos pitch, sin yaw cos pitch, sin pitch) is Z up and is
+turned to Godot's Y up. View 0 looks straight up from below (pitch -90), so
+its up vector is swapped for one not parallel to the ray. The sun keeps one
+place relative to the camera, so every view is lit alike.
+
 ```sh
 $G --path tools/usd --rendering-method gl_compatibility -s usd_sheet.gd -- \
-  <pack dir> <out dir> res://usd.elf
+  <pack dir> <out dir> res://usd.elf [views]
 ```
 
-Measured on all ten packs: 266 models and 620 meshes drawn, none empty.
-Every frame's chart has a mean of 0.356 and a maximum of 2.891, which is
-cyan, a patch outside sRGB. The planted Filmic lane gives a mean of 8.76.
+Measured on all ten packs with 8 views: 266 models, 620 meshes and 2,128
+frames drawn, none empty. Every frame's chart has a mean of 0.356 and a
+maximum of 2.891, which is cyan, a patch outside sRGB. The planted Filmic
+lane gives a mean of 8.76.
 The output also matched Blender's USD importer by eye.
 
 Not measured: a USD reader built on another implementation than OpenUSD.

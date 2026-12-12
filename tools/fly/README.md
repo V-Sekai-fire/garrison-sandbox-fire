@@ -1,40 +1,43 @@
-# Manual benchmark runs on Fly.io
+# The official scoring procedure on Fly.io
 
-The leaderboard scores how many bots an entry holds on the official box, not
-the 200-player check, so capacity needs runs at the official size.
+The leaderboard scores how many bots an entry holds for 5 minutes on one AWS
+`c6in.2xlarge`, not the 200-player check. `official.sh` runs the scoring
+procedure of `docs/CORE.md` (Scoring) as the rules give it:
 
 ```sh
-tools/fly/bench.sh <ref> ramp [start step max]   # default 1000 1000 25000
-tools/fly/bench.sh <ref> hold <count> [secs]     # default 300 s
+tools/fly/official.sh <entry ref> [seed]   # seed defaults to 42
 ```
 
-Needs `flyctl` signed in (`fly auth login`). Each run starts one
-`performance-16x` machine (16 dedicated vCPU, 32 GB) in app `garrison-bench`,
-region `iad` (`REGION=` to change). The entry is built on a clean Ubuntu 24.04
-box the way CI builds it, then runs pinned to CPUs 0-7, the official box's 8
-vCPU; its memory is sampled and reported against the official 16 GB. The
-official `tide-bot` from `arjaythedev/mmo-server-challenge` runs on CPUs 8-15,
-and `ops/tune-linux.sh` tunes the machine as on the official box.
+- The scoring box: a `performance-8x` machine with 16 GB (the c6in.2xlarge's
+  8 vCPU and 16 GB), a clean `ubuntu:24.04`. `install.sh` runs as root, then
+  the harness's `ops/tune-linux.sh`, then `setup.sh` if the entry has one, then
+  `build.sh` as a normal user with a 10-minute limit. `run.sh` runs as a normal
+  user with `HOTSPOT_SEED` and `PORT=7000`, restarted fresh for the ramp and
+  for each hold.
+- The load generator: a separate `performance-16x` with the same tuning and the
+  official `tide-bot` from `arjaythedev/mmo-server-challenge`, given the
+  entry's own `terrain.txt`. It reaches the server over Fly's private network,
+  which is IPv6 only; the entry's sockets are dual-stack for this.
+- The procedure: the ramp (1,000 bots, plus 1,000 a minute; a failed step drops
+  500 and is judged once more), then 5-minute holds from the ramp's best count,
+  stepping down 1,000 until one passes. That count is the score. A step the
+  bot reports void (load generator stalled) is rerun once.
 
-The machine removes itself when the run ends, and `bench.sh` destroys it on any
-exit and prints how many machines the app still has (0 expected). The log is
-kept in `out/fly-<name>.log`.
+Needs `flyctl` signed in (`fly auth login`). Both machines are destroyed on any
+exit, and the script prints how many machines the app still has (0 expected).
+Logs and the summary are kept in `out/fly-official-<time>/`.
 
 ## Cost
 
-Fly bills machines by the second while they run. A performance vCPU costs
-about $0.046 an hour with 2 GB RAM included, so the machine costs about $0.73
-an hour in `iad`. Setup (clean box, `install.sh`, `build.sh`, the bot) takes
-about 10-15 minutes; a ramp adds a minute per 1,000 bots and a hold its
-seconds. A ramp to 25,000 is about 40 minutes, about $0.50; the official
-attempt (ramp, then a 5-minute hold) is about $0.60.
+Fly bills machines by the second while they exist: performance vCPUs cost about
+$0.046 an hour each, so the pair (24 vCPU) costs about $1.10 an hour in `iad`.
+Preparing both takes about 5 minutes; the ramp takes a minute per 1,000 bots,
+each hold 5 minutes plus its ramp-up. A run that scores 8,000 takes about 35
+minutes, about $0.65.
 
 ## How it differs from the official run
 
-- Bots reach the entry over loopback on the same machine, not over a NIC.
-  Fly's private network is IPv6 only and caps an IPv4 tunnel at an MTU of
-  1300, below the challenge's 1,400-byte datagrams, so two machines would
-  fragment every full datagram.
-- The 16 GB limit is reported, not enforced: the Fly guest has no cgroup
-  controllers, so CPUs are pinned with `taskset` and memory is sampled.
-- Fly's CPUs are not the c6in.2xlarge's, so compare runs with each other.
+- Fly's CPUs and network are not the c6in.2xlarge's (12.5 Gbps NIC), so
+  compare runs with each other and treat the count as an estimate.
+- Machines are Firecracker VMs: `tune-linux.sh` may refuse some settings (see
+  `/tmp/tune.log` on the machine).

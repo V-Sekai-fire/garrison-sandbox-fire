@@ -10,7 +10,7 @@
 //   --audit K     every K ticks, read the blocks back and compare (a lost write shows here)
 //   --inject-fail N  gold lane: fail every Nth commit attempt ourselves
 //   --no-retry 1  never retry a failed commit
-//   --commit-timeout-ms T  safety bound on a tick's transaction (default 5000; 0 = none)
+//   --commit-timeout-ms T  a tick's transaction must land within T ms (default 40; 0 = none)
 //   --send-on-failure 1  planted lane: send a tick's frames even if its commit failed
 //   --early-release 1  planted lane: a block drops a crossing player before its destination is confirmed
 //   --buggify P   FDB client buggify at P percent (correctness runs only)
@@ -100,7 +100,7 @@ int main(int argc, char **argv) {
 	w.audit_ = atoi(arg(argc, argv, "--audit", "0"));
 	fdb.inject_every = atoi(arg(argc, argv, "--inject-fail", "0"));
 	fdb.no_retry = atoi(arg(argc, argv, "--no-retry", "0")) != 0;
-	fdb.commit_timeout_ms = atoi(arg(argc, argv, "--commit-timeout-ms", "5000"));
+	fdb.commit_timeout_ms = atoi(arg(argc, argv, "--commit-timeout-ms", "40"));
 	w.send_on_failure_ = atoi(arg(argc, argv, "--send-on-failure", "0")) != 0;
 	w.early_release_ = atoi(arg(argc, argv, "--early-release", "0")) != 0;
 	if (w.audit_ || fdb.inject_every || fdb.no_retry)

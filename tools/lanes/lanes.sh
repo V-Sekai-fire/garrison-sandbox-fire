@@ -37,7 +37,7 @@ lane() { # name, server flags, rule
 }
 lane control "" '[ "$V" = CONFORMANT ] && [ "$R" = 0 ] && [ "$B" = 0 ] && [ "$N" -gt 0 ] && [ "$S" = 0 ] && [ "$C" -gt 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
 lane gold "--inject-fail 50" '[ "$V" = CONFORMANT ] && [ "$I" -gt 0 ] && [ "$R" -ge "$I" ] && [ "$B" = 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
-lane fuzz "--buggify 5" '[ "$B" = 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
+lane fuzz "--buggify 5 --commit-timeout-ms 250" '[ "$B" = 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
 lane planted "--buggify 5 --no-retry 1 --send-on-failure 1" '[ "$B" -gt 0 ]'
 lane release "--buggify 5 --no-retry 1 --early-release 1" '[ "$L" -gt 0 ]'
 "$DOCKER" exec -u 0 box bash -c 'pkill -x garrison-server; pkill -x fdbserver' || true

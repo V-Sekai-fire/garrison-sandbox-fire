@@ -199,6 +199,7 @@ void FdbLayer::start(BlockTxn &b, int64_t rv) {
 	if (!b.tr_) {
 		if (!check(fdb_database_create_transaction(db_, &b.tr_), "create_transaction")) return;
 		set_timeout(b.tr_, commit_timeout_ms);
+		b.attempts_ = 0;
 		if (rv >= 0) fdb_transaction_set_read_version(b.tr_, rv);
 	}
 	apply_ops(b.tr_, b, b.ops_, b.ranges_);
@@ -226,9 +227,9 @@ bool FdbLayer::finish(BlockTxn &b) {
 			break;
 		}
 		if (e == 1020) colour_conflicts++;
-		// FDB's retry loop: on_error decides what is retryable (with its own
-		// backoff); there is no attempt cap. --no-retry gives up at once.
-		if (no_retry) {
+		// FDB's retry loop, capped (5 attempts, inside commit_timeout_ms) so a
+		// tick never waits on FDB past its budget. --no-retry gives up at once.
+		if (no_retry || ++b.attempts_ >= 5) {
 			if (!no_retry) check(e, "commit");
 			gave_up++;
 			break;

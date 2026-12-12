@@ -73,6 +73,13 @@ class World : public NetHandler {
 	int audit_ = 0; // read the blocks back every audit_ ticks (0 = off)
 	uint64_t audited = 0, audit_mismatch = 0, audit_unread = 0, skipped_ticks = 0;
 	bool send_on_failure_ = false; // planted lane: the old, less strict behaviour
+	// Planted defect for the gold check (tools/gold): 1 in N player pairs never
+	// see each other, the same pairs both ways. 0: off.
+	uint32_t plant_split_ = 0;
+	bool split_pair(uint32_t a, uint32_t b) const {
+		uint64_t lo = a < b ? a : b, hi = a < b ? b : a, z = (lo << 32 | hi) * 0x9E3779B97F4A7C15ull;
+		return (z >> 33) % plant_split_ == 0;
+	}
 	bool frames_wait_ = true; // false (RFD66606-6009): send frames without waiting for, or claiming, the commit
 	int fdb_budget_ms_ = 0; // RFD66606-6009: ms a tick may block on FDB in all (0: no gate)
 	bool early_release_ = false; // planted lane: a source drops a crossing player without waiting for its destination

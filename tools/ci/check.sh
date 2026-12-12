@@ -8,7 +8,7 @@ DOCKER=${DOCKER:-docker} # DOCKER=podman on a desk without docker
 ENTRY=$1 SEED=$2 MODE=$3
 mkdir -p out
 chmod +x bot/tide-bot
-"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED="$SEED" -e PORT=7000 -w /entry box bash ./run.sh >out/server.log 2>&1 &
+"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED="$SEED" -e PORT=7000 -e GARRISON_FLAGS="${GARRISON_FLAGS:-}" -w /entry box bash ./run.sh >out/server.log 2>&1 &
 t0=$(date +%s)
 for i in $(seq 1 30); do
 	ss -uln | grep -q ':7000 ' && break

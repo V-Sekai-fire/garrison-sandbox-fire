@@ -5,10 +5,11 @@
 set -euo pipefail
 DOCKER=${DOCKER:-docker} # DOCKER=podman on a desk without docker
 ENTRY=$1
-USERNS=()
-[ "$DOCKER" = podman ] && USERNS=(--userns=keep-id) # rootless podman: the entrant owns the mounted entry
+USERNS=() LABEL=
+# rootless podman (a Fedora desk): the entrant owns the mounted entry, and SELinux lets the box read it
+[ "$DOCKER" = podman ] && USERNS=(--userns=keep-id) LABEL=:z
 "$DOCKER" run -d --name box "${USERNS[@]}" --network host --ulimit nofile=1000000:1000000 \
-	-v "$ENTRY:/entry" ubuntu:24.04 sleep infinity
+	-v "$ENTRY:/entry$LABEL" ubuntu:24.04 sleep infinity
 "$DOCKER" exec -u 0 box bash -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl wget git gnupg xz-utils python3 iproute2 procps sudo lsb-release >/dev/null'
 "$DOCKER" exec -u 0 box useradd -m -o -u "$(id -u)" -s /bin/bash entrant
 t0=$(date +%s)

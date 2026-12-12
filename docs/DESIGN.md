@@ -1,160 +1,232 @@
-# The fortress and the Port — a war-chronicle, a Countess holds the frontier
+# The fortress and the Port: a war chronicle, a Countess holds the frontier
 
-One shared 10,000 x 10,000 world, no shards, 20 ticks/s. You are a Countess (or
-a
-Count) who seizes a frontier fortress and holds it. The
-frozen-core mmo is the floor: exact movement, exact USE odds, exact visibility,
-exact seeded hotspot. Everything below is original (no shared character names,
-no
-shared plot beats).
+One shared 10,000 x 10,000 world, no shards, 20 ticks a second. You are a
+Countess (or a Count), summoned across the threshold into a frontier at war, who
+seizes a fortress and holds it against the Demon Lord's host. The frozen core is
+the floor and is never bent: exact movement, exact USE odds, exact visibility,
+the exact seeded hotspot. Everything Garrison adds rides on its own extension
+messages (opcodes `0xA0` to `0xFF`), which the bots ignore.
+
+Genre: portal fantasy, its familiar beats used as they are (the summoned noble,
+the frontier fortress, the Demon Lord's army, dragons, a guild of roles).
+Original means no names, characters or plot taken from a particular work.
+
+Revision 2026-12-12: the four mechanics of the first draft that broke the frozen
+core are rewritten (USE odds, riding, sculpted terrain, slowing the hotspot; see
+"What changed"), the rival force is renamed, and each mechanic carries a
+capacity note.
 
 ## The two places
 
-- **The fortress = home.** Fixed. Never jumps. (zone, 'home', circle_id) ->
-  cell.
-  The anchor; the hearth; where the Circle rests.
-- **The Port = expansion.** Buildable, outward from the home. Forging a Port at
-  a
-  chosen advance cell is a SCULPT + USE action. The Port is where the garrison
-  musters its folk and forges its dragons. Several Ports can exist around one
-  home. The Port is not the fortress; it is an extension of it.
-- **The seeded jumps = the Remnant's advance route.** The frozen-core hotspot
-  (3,000 units / 60 s) is the Remnant's route, not the home and not the Port. At
-  each advance the Remnant probes the garrison along the route.
+- **The fortress = home.** Fixed, never jumps; the anchor where the Circle
+  rests.
+- **The Port = expansion.** Built outward from the home at a chosen cell (SCULPT
+  then USE). The Port is where the garrison musters its folk and raises its
+  dragons. Several Ports can stand around one home.
+- **The seeded jumps = the Host's advance route.** The core hotspot (an exact
+  3,000-unit jump every 60 s) is where the Demon Lord's host strikes next. The
+  core already makes the crowd chase the hotspot, so defenders rallying to the
+  front is the rule itself, not a mechanic bolted on.
 
-## The 6 primitives (RISC-V style: minimal, orthogonal, derive the rest)
+## The 6 primitives
 
-1. `MOVE <seq> <dx> <dy>` — march 5 units/tick, terrain-slide. Frozen.
-2. `USE <seq>` — roll the published odds at the cell. Frozen (re-themed by role
-   +
-   ability): forges a Port, musters a folk, stokes the Port, cleanses, shapes,
-   forges a dragon.
-3. `LAYER <seq> <stratum>` — switch stratum. Frozen.
-4. `SCULPT <op> <cell> <stratum>` — raise/lower a stratum bit (build a Port,
-   raise a
-   ridge, dig a ditch). Our extension.
-5. `COMMAND <unit_id> <cell>` — move an entity I own (a folk OR a dragon) to a
-   cell
-   on the line. Our extension.
-6. `TRAIN <unit_id> <structure>` — level an entity at a Port (a folk grows
-   stronger; a dragon tier goes up). Our extension.
+1. `MOVE <seq> <dx> <dy>`: march 5 units a tick, sliding on the terrain. Core,
+   unchanged.
+2. `USE <seq>`: roll the published odds (`data/core.json`). Core, unchanged: the
+   outcome and the balance are the core's; Garrison only names them (a Muster, a
+   Cleansing, an Ember) and adds effects of its own on top, never changing the
+   odds.
+3. `LAYER <seq> <stratum>`: switch stratum. Core, unchanged. Strata 2 and 3 are
+   locked until earned (below).
+4. `SCULPT <op> <cell>`: raise or clear a work on the war map (a rampart, a
+   ditch, a Port's footing). Extension. Works live on Garrison's own overlay,
+   never on the core terrain map.
+5. `COMMAND <unit_id> <cell>`: send a unit I own (a folk or a dragon) to a cell.
+   Extension.
+6. `TRAIN <unit_id> <structure>`: level a unit at a Port (folk grow stronger; a
+   dragon's tier rises). Extension.
 
-That is the whole war. No separate "fly", no separate "ride", no separate "fly
-with a dragon". Everything composes from these 6 frames.
+## The 4 strata (core LAYER, Garrison's terrain map)
 
-## Marching is derived (not a primitive)
+0 Shore (roads, town squares), 1 Hollow (cellars, mines), 2 Canopy (watchtowers,
+the sky lanes), 3 Vault (the deep vaults).
 
-There is no RIDE op. A Countess's cell = the cell of the dragon she owns and is
-aboard. The server computes it; the client renders it. Flying is "own a dragon
-and be at its cell." The 3D _feel_ (banking, climb, tilt) is client-side (the
-dragon's Lottie animation); the server's authority is the dragon's 2D+stratum
-cell. No dragon, no flight; a dragon (level 2) is required for the long arcs.
+The map header is `free 3`: every new player has Shore and Hollow. **Canopy and
+Vault are locked**, and the core lets a game unlock a locked layer per player
+through one of its own extension messages. Garrison unlocks them by deed:
 
-## The 4 strata (frozen-core LAYER)
+- **Canopy (flight):** owning a dragon of tier 2 or more unlocks stratum 2.
+  Flying is being on the Canopy stratum, whose cells span water, cliffs and
+  walls the Shore cannot cross. A flyer moves at the same exact 5 units a tick;
+  the gain is the shorter path, not speed.
+- **Vault:** holding a Shrine unlocks stratum 3 (the deep roads under the
+  fortresses).
 
-0 Shore (trade road / town square), 1 Hollow (cellar / mine), 2 Canopy (roof /
-watchtowers), 3 Vault (deep vault).
+The hotspot lands only in free strata (`hotspot` lists Shore or Hollow), so a
+newly summoned player can always reach the front.
+
+## Units: folk and dragons
+
+Folk and dragons are units a player owns, simulated by the server on Garrison's
+overlay and sent only on extension messages. A player's own avatar never rides
+anything: its position is always the core's exact movement. A dragon flies
+escort: COMMAND sends it ahead, and it holds the cell it is sent to.
 
 ## Roles (5, chosen at the fortress, stored in FDB)
 
-- Logistics (muster more folk)
-- Command (wider rally)
-- Fighting (stronger cleanse)
-- Magic (grant more ground)
-- Building (cheaper SCULPT)
-  Roles re-theme the USE outcomes and change the character-codec body.
-  Frozen-core
-  movement/visibility/odds unchanged.
+Logistics, Command, Fighting, Magic, Building. A role never changes USE's odds.
+It changes what an outcome yields on Garrison's side:
 
-## Permanent ability (each Countess, randomized per role, always helps)
+- **Logistics:** a Muster outcome raises one more folk.
+- **Command:** COMMAND reaches farther; rallied folk arrive in formation.
+- **Fighting:** a Cleansing outcome clears one more cell of the Host's pressure.
+- **Magic:** a SCULPT work also wards its cell (the Host's pressure there
+  halves).
+- **Building:** SCULPT costs less Resource.
 
-Each Countess gets a permanent ability (grace) at the fortress, randomized from
-a
-role-filtered pool (always helps the role), stored in FDB, baked into her USE
-re-weighting and her character-codec body (a lottie sigil badge). Deterministic
-from (player_id, fortress_id, seed).
+## Permanent ability (each Countess, one per role, always helps)
 
-- Logistics: _Haul_ (more Resource), _Lard_ (a Muster grants an extra folk).
+A grace drawn at the fortress from the role's pool, stored in FDB, deterministic
+from (player id, fortress id, seed), shown as a sigil on her banner. Like roles,
+abilities act on Garrison's own effects, never on the core's odds, movement or
+hotspot.
+
+- Logistics: _Haul_ (more Resource from a Forge), _Lard_ (a Muster raises an
+  extra folk).
 - Command: _Drum_ (wider rally), _Standard_ (folk rally one cell earlier).
 - Fighting: _Edge_ (a Cleansing opens two cells), _Vigor_ (folk recover faster).
-- Magic: _Shape_ (a SCULPT grants a stratum free), _Veil_ (Remnant advances
-  slower).
-- Building: _Mason_ (cheaper SCULPT), _Grain_ (SCULPT raises a neighbour cell).
+- Magic: _Shape_ (a SCULPT work comes with a free ward), _Veil_ (the Host's
+  pressure on her held cells falls by a quarter).
+- Building: _Mason_ (cheaper SCULPT), _Grain_ (a SCULPT work also raises its
+  neighbour cell).
 
-## The Remnant (visible, unplayable, same 6 primitives)
+## The Host (visible, not playable)
 
-The Remnant is the demon lord's scattered army, and its head is another Countess
-(rival AI). She is visible (her avatar + folk rendered from the same codec) but
-unplayable (server-side AI, never a player role). She runs the SAME 6 primitives
-(with her own dragons — riding is derived for her too) with a fixed re-weighting
-AND a fixed permanent ability (always helps her). She advances along the seeded
-jump route: at each advance she marches her folk to the advance cell (COMMAND)
-and presses the Port there (USE cleanse). She does not control the home; she
-presses the expansion.
+The Demon Lord's host, led by a rival Countess who crossed over first and serves
+him: a server-side AI, never a player role. She uses the same extension
+primitives (her own folk and dragons) with a fixed re-weighting of her own
+effects and a fixed ability. At each jump of the hotspot she marches her folk to
+the new cell (COMMAND) and presses the Ports and POI there with **pressure**: a
+per-cell value that rises while she holds a cell and falls under Cleansings and
+wards. Pressure is Garrison's own state; the hotspot's path and timing are the
+core's and nothing slows or moves them.
+
+## Points of interest (POI): things to defend
+
+Fixed cells from (zone, seed), never chosen by players: Shrine, Forge, Mill,
+Well, Tower. While the Circle holds a POI (folk on it, the Host's pressure below
+a threshold), it gains the POI's benefit; under the Host's pressure the benefit
+lapses.
+
+- **Shrine:** a free Muster every N ticks; unlocks the Vault stratum for its
+  holders.
+- **Forge:** Resource every held tick (feeds the Port).
+- **Mill:** a TRAIN level every N ticks.
+- **Well:** a free SCULPT work while held.
+- **Tower:** sees the Host coming: its holders get the next advance cell 10 s
+  before the jump, on an extension message. (Garrison knows the seeded path;
+  telling players early changes nothing the bots check.)
 
 ## The loop
 
-1. **Seize the fortress** (home) at the trade-road junction — fixed home row.
-2. **Forge the Port** (an expansion) at a chosen advance cell (SCULPT + USE).
-3. **Pick your office** at the home (role + permanent ability).
-4. **Muster folk** at the Port (USE Muster); **rally** them (COMMAND) to the
-   line.
-5. **Forge dragons** (TRAIN level): glider, sky-ship, dragon.
-6. **Ride** a dragon (derived) to reach a POI or a distant advance cell faster.
-7. **Hold the line**: the Remnant advances the jump route and presses the POI;
-   rally your folk to cleanse her cells (Cleansing); stoke the Port (Ember) to
-   slow her; SCULPT to shape the ground.
-8. **Hold the war**: more Ports, more POI held, more folk, faster dragons.
+1. Be summoned; seize the fortress (home) at the trade-road junction.
+2. Forge a Port at a chosen cell (SCULPT then USE).
+3. Pick your office at the home (role and ability).
+4. Muster folk at the Port (USE); rally them to the front (COMMAND).
+5. Raise dragons (TRAIN): glider, sky-ship, dragon; a tier-2 dragon opens the
+   Canopy.
+6. Fly the sky lanes (Canopy) to a POI or a far Port by the shorter path.
+7. Hold the line: the Host strikes along the seeded route and presses Ports and
+   POI; Cleansings and wards push its pressure back; SCULPT works shape the
+   field.
+8. Hold the war: more Ports, more POI held, more folk, higher dragons.
 
-## Points of interest (POI) — things to defend
+## Beats of the persistent war genre
 
-POI are fixed, server-generated cells (Shrine, Forge, Mill, Well, Tower) with a
-fixed benefit, scattered across the zone, determined from (zone, seed) — not
-player input, no cherry-pick. A POI is a thing to defend: while the Circle holds
-the POI cell (rallying folk to cleanse and hold it), the Circle gains the POI
-benefit passively. If the Remnant presses the POI the Circle neglects, the
-benefit lapses.
+Persistent war games run by their players share a set of familiar beats: a war
+that ends and is graded, player-run logistics, decay and maintenance, map
+intelligence and alerts, and a front. Garrison takes the beats, not the usual
+structure: such games commonly split their world into many regions with
+per-region queues and run separate shards, which this challenge forbids (one
+world, no shards). Garrison's pitch is the reverse: the whole war in one world.
 
-- **Shrine** — +1 free Muster every N ticks while held.
-- **Forge** — +1 Resource per held tick (feeds the Port).
-- **Mill** — +1 TRAIN level every N ticks (folk grow stronger).
-- **Well** — +1 free SCULPT (a stratum bit sculpted for free while held).
-- **Tower** — Remnant advance range slower within a radius.
+| Beat | Garrison's form (within the core rules) |
+| --- | --- |
+| A war that ends | a war is a season: the Host's last push comes at a known tick; holding N POI then wins; the end grades the Circle by achievements (POI held, Ports standing, folk mustered); a short rest, then a new war |
+| Player-run logistics | Resource from Forges, carried by players and folk to Ports (a load is Garrison state on the carrier, moved by ordinary MOVE), spent at Ports on folk, works and dragons; a front far from its Ports starves |
+| Decay and maintenance | SCULPT works decay unless a stocked Port is in range; works inside the Host's pressure decay faster; maintained works slowly repair |
+| Map intelligence | Towers and watch works scan for the Host every few seconds; a Port or POI under pressure raises an alert to its Circle; the Tower's early warning of the next jump |
+| The front | the line between held POI and the Host's pressure is the front; there are no borders to cross, it is one world |
+| Sides | the Circle against the AI Host (co-operative); a second player faction is a later option, not this design |
+
+Capacity: these beats are low-rate state (stockpiles, decay timers, scans every
+few seconds, alerts on change), sent on extension messages to the players they
+concern. None runs during scoring except what the Host does, and none needs a
+per-tick broadcast to every player; an alert goes to a Circle's players on
+change, rate-limited.
+
+## Capacity: who pays for each mechanic
+
+The leaderboard scores the official 5-minute hold of bots, which send only the
+core messages (MOVE, USE, LAYER) and ignore extension messages. "No
+special-casing bots": the server runs the same code for everyone, so a
+mechanic's cost under scoring is what it costs when no player sends its
+extension messages.
+
+| Mechanic | Cost while scored (bots only) | Cost in real play |
+| --- | --- | --- |
+| Roles, abilities, USE effects | none: bots pick no role | a table lookup per USE |
+| Strata locks (Canopy, Vault) | none: bots stay on free strata | one bit a player |
+| Folk and dragons | none: bots own none | capped per player (8 folk, 3 dragons); sent to their owner every tick, to other viewers at the far rate (every 4th tick) |
+| SCULPT overlay | none | cells change rarely; sent on change, to viewers of the cell |
+| The Host and its pressure | **paid during scoring**: it stands on the hotspot, where the crowd is | its units capped (64), sent as one compact frame a tick to viewers within 155 units, at the far rate past 50; counts toward bytes per player (the tie-break) |
+| POI | none during scoring unless held | a few bits a POI on change |
+
+So the one mechanic that costs during scoring is the Host. It must be measured
+on the paired probe (CHANGELOG round 2) before it ships, and sized so its frame
+stays small next to the core frames.
 
 ## Art: animated Lottie
 
-The browser client is top-down 2D, and every piece of its art is an animated
-Lottie: the Countess and her folk, the dragons, the Remnant and her folk, the
-fortress, the Port, the five POI, the ability sigils and the HUD (6006). ThorVG
-draws them; vsrel relations pick each unit's animation and frame from its state
-(walk, use, fly, bank, idle), so the same state shows the same frame on every
-client.
+The browser client is top-down 2D; every piece of its art is an animated Lottie:
+the Countess and her folk, the dragons, the Host, the fortress, the Port, the
+five POI, the sigils and the HUD. ThorVG draws them; vsrel relations pick each
+unit's animation and frame from its state (walk, use, fly, bank, idle), so the
+same state shows the same frame on every client. Banking and climb are
+client-side animation; the server's authority is each unit's cell and stratum.
 
-## Why original
+## What changed (revision 2026-12-12)
 
-No shared character names or beats from the source novel. A Countess seizes the
-fortress and holds the frontier against the Remnant. Fortress = home (fixed),
-Port
-= expansion (buildable), seeded jumps = Remnant advance route, POI = things to
-defend, dragons gated by TRAIN level. The Countesses are the players (roles +
-permanent abilities); the Remnant is a rival AI Countess (visible, unplayable,
-advances the expansion). The frozen-core framework is untouched; only the theme,
-role+ability re-weighting, and the extensions change.
+| First draft | Why it broke the core | Now |
+| --- | --- | --- |
+| Roles and abilities re-weight USE outcomes | USE must roll `data/core.json`'s odds (checked to 5 sigma); the balance is USE's own total | the odds and balance stay the core's; roles and abilities change Garrison's own effects of an outcome |
+| Riding: the Countess's cell is her dragon's cell; dragons reach places faster | movement is exact: 5 units a tick in the last MOVE's direction | flight is the locked Canopy stratum, unlocked by a tier-2 dragon; same speed, shorter paths; dragons fly escort as units |
+| SCULPT raises and lowers stratum bits of the terrain | the bots load the static map and check terrain and exact movement against it | SCULPT works live on Garrison's overlay and affect only Garrison's effects (pressure, wards, Ports), never MOVE or LAYER |
+| Veil and the Tower slow the Remnant's advance | the hotspot path is fixed: an exact 3,000-unit jump every 60 s from the seed | the Host's strength is its pressure; Veil lowers pressure, the Tower warns 10 s early |
+| The rival force is the Remnant | the operator dislikes the name | the Demon Lord's host, "the Host" (a working name; see below) |
+
+## Open choices
+
+- **The Host's name.** Working name "the Host". Others in the genre's register:
+  the Horde, the Dusk Legion, the Blight, the Fallen Vanguard.
+- **The terrain map.** Garrison still ships Tidepool's map (`free 3`, `hotspot
+  2`). The strata need a map of their own: Canopy cells over water and walls,
+  Vault cells under the fortresses, the hotspot in Shore or Hollow, and the
+  core's rule that the crowd can follow every jump (at least 50% of chasers
+  within 1.5 radii a second before it).
+- **Caps.** 8 folk, 3 dragons, 64 Host units are starting values, to be set by
+  the paired probe.
 
 ## Gate
 
-Measured: the entry as it is today, which is Tidepool's server unchanged,
-passes `tide-bot --mode check` with `--terrain terrain.txt`: 25 of 25 core
-checks, 200 players for 120 s, `HOTSPOT_SEED=42`, tick jitter p99 2 ms
-(2026-12-11, a desk, not the official box). None of the Garrison design below
-is in the server yet, so that result says nothing about it.
+Measured: the entry as it is today is Tidepool's server and client, unchanged in
+game terms; it passes `tide-bot --mode check` (25 of 25 core checks, 200
+players, 120 s) and the gold check (`tools/gold`). None of this design is in the
+server yet.
 
-Not measured: a player count. `--mode check` runs 200 players; a count comes
-only from the official ramp and 5-minute hold on the c6in.2xlarge.
-
-Required when the design lands: with SCULPT, COMMAND, TRAIN, the Remnant and
-the POI in the server, the same check still passes 25 of 25, and the reference
-bots pass unchanged. The home (fortress) is fixed; the Remnant advances the
-seeded jump route; the Port is an expansion; POI are things to defend; riding
-is derived (own a dragon = march at its cell); flight is gated by the vehicle
-(glider/sky-ship/dragon). No player controls the Remnant.
+Required when the design lands: with SCULPT, COMMAND, TRAIN, the strata locks,
+the Host and the POI in the server, the same check still passes 25 of 25, the
+gold check finds no violation, the fault lanes pass, and the paired probe shows
+the Host's cost. The home is fixed; the Host strikes along the seeded route; the
+Port is an expansion; POI are things to defend; flight is the Canopy stratum,
+unlocked by a dragon; no player controls the Host.

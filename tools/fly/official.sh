@@ -18,7 +18,9 @@ cleanup() {
 	say "machines left in $APP: $left; wall time $((($(date +%s) - T0) / 60)) min"
 }
 trap cleanup EXIT
-x() { "$F" machine exec "$1" --app "$APP" --timeout "${3:-120}" "$2" 2>&1 | grep -v -E "^(Exit code|$)"; }
+# flyctl exec splits the command into words without a shell, so run it under
+# bash -c (the commands here contain no single quotes).
+x() { "$F" machine exec "$1" --app "$APP" --timeout "${3:-120}" "bash -c '$2'" 2>&1 | grep -v -E "^(Exit code|$)"; }
 launch() { # name size memory_mb role
 	"$F" machine run ubuntu:24.04 --app "$APP" --region "$REGION" --name "$1" --vm-size "$2" --vm-memory "$3" \
 		--restart no --autostop=off --detach --file-local "/bench/box.sh=$HERE/box.sh" \
@@ -32,8 +34,8 @@ L=$(launch "score-loadgen" performance-16x 32768 prep-loadgen)
 IP=$("$F" machine list --app "$APP" --json | python3 -c "import json,sys; print([m['private_ip'] for m in json.load(sys.stdin) if m['id']=='$S'][0])")
 say "entry $REF seed $SEED | server $S ($IP) performance-8x 16 GB | loadgen $L performance-16x | $REGION"
 for m in $S $L; do
-	for _ in $(seq 1 90); do x "$m" "test -f /tmp/ready && echo BOX_IS_READY" | grep -q BOX_IS_READY && break
-		x "$m" "grep -q FAILED /tmp/prep.log && echo BOX_PREP_FAILED" | grep -q BOX_PREP_FAILED && { x "$m" "cat /tmp/prep.log" | tee "$OUT/prep-$m.log"; say "FAILED prep on $m"; exit 1; }
+	for _ in $(seq 1 90); do x "$m" "test -f /tmp/ready && echo BOX_IS_READY" | grep -qx BOX_IS_READY && break
+		x "$m" "grep -q FAILED /tmp/prep.log && echo BOX_PREP_FAILED" | grep -qx BOX_PREP_FAILED && { x "$m" "cat /tmp/prep.log" | tee "$OUT/prep-$m.log"; say "FAILED prep on $m"; exit 1; }
 		sleep 20; done
 	x "$m" "cat /tmp/prep.log" | tee -a "$OUT/prep.log" | grep "box:"
 done
@@ -41,7 +43,7 @@ step() { # label ramp|hold [count] -> sets RC; reruns a void step once
 	for try in 1 2; do
 		x "$S" "bash /bench/box.sh serve-start $SEED" | tee -a "$OUT/summary.txt" | grep -q BOX_RUN_BOUND || { RC=9; return; }
 		x "$L" "bash /bench/box.sh bot $1-$try $IP $SEED $2 ${3:-0}" >/dev/null
-		while ! x "$L" "test -f /tmp/bot-$1-$try.rc && echo BOX_BOT_DONE" | grep -q BOX_BOT_DONE; do sleep 30; done
+		while ! x "$L" "test -f /tmp/bot-$1-$try.rc && echo BOX_BOT_DONE" | grep -qx BOX_BOT_DONE; do sleep 30; done
 		RC=$(x "$L" "cat /tmp/bot-$1-$try.rc" | tr -d '[:space:]')
 		x "$L" "cat /tmp/bot-$1-$try.log" >"$OUT/bot-$1-$try.log"
 		x "$S" "bash /bench/box.sh serve-stop" | tee -a "$OUT/summary.txt"

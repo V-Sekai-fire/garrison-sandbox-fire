@@ -59,3 +59,12 @@ lane must still find mismatches.
 Verdict (pending this run's lanes): one latency gate for the tick's FDB step,
 with frames that do not wait on or claim the commit, passes the conformance
 check; it fixes main's intermittent failure.
+
+## Revisit
+
+Revisit when XR runs over HTTP/3 on long-haul links (New York to Tokyo, England
+to Sydney): the 20 ms FDB budget, the one-tick next viable entry and the frames
+that do not wait were measured with FDB on the same host at 20 Hz. With round
+trips of hundreds of milliseconds between player and server, the split between
+reliable intents, unreliable frames and the latency gate must be measured again
+on those routes.

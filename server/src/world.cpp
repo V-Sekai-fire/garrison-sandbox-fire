@@ -757,6 +757,7 @@ void World::colour_blocks() {
 		colours = std::max(colours, c + 1);
 	}
 	if (txns_.size() < (size_t)blocks_used + 1) txns_.resize((size_t)blocks_used + 1);
+	if (last_packed_.size() < (size_t)blocks_used) last_packed_.resize((size_t)blocks_used);
 }
 
 void World::run_block(size_t b) {
@@ -792,6 +793,7 @@ void World::run_block(size_t b) {
 	}
 	// the block's rows as one value, and its cells as one conflict range
 	if (block_start_[b] < block_start_[b + 1]) {
+		if (audit_) last_packed_[b] = packed; // what this tick wrote, for the audit
 		t.set_block((uint32_t)b, std::move(packed));
 		t.guard_cells((uint32_t)(bkeys_[block_start_[b]] >> 32), (uint32_t)(bkeys_[block_start_[b + 1] - 1] >> 32));
 	}
@@ -832,17 +834,20 @@ void World::commit_start() {
 		});
 		if (c + 1 < colours) {
 			for (size_t b : mine)
-				if (!txns_[b].empty()) fdb_.finish(txns_[b]);
+				if (!txns_[b].empty()) commit_ok_ &= fdb_.finish(txns_[b]);
 		} else in_flight_ = mine;
 	}
 }
 
-void World::commit_finish() {
+bool World::commit_finish() {
+	bool ok = commit_ok_;
 	for (size_t b : in_flight_)
-		if (!txns_[b].empty()) fdb_.finish(txns_[b]);
+		if (!txns_[b].empty()) ok &= fdb_.finish(txns_[b]);
 	in_flight_.clear();
 	BlockTxn &w = txns_[(size_t)blocks_used];
-	if (!w.empty()) fdb_.finish(w);
+	if (!w.empty()) ok &= fdb_.finish(w);
+	commit_ok_ = true;
+	return ok;
 }
 
 // Fan-out: every view is its own, so each core builds a share (while the
@@ -974,8 +979,38 @@ void World::step() {
 	build_views(); // while the last colour's commits are in flight
 	sim_ms += ms_since(ts);
 	auto tf = std::chrono::steady_clock::now();
-	commit_finish(); // the commit wait that work did not cover
+	// Exactly as strict as FDB: a player sees committed state only. If any of
+	// this tick's transactions failed, timed out or came back unknown, the tick
+	// did not happen as far as players know: its frames are not sent, every
+	// view goes back to the last tick that was shown, and its reliable events,
+	// broadcasts and chat wait for the next tick, whose absolute rows supersede it.
+	bool shown = commit_finish() || send_on_failure_;
 	fdb_ms += ms_since(tf);
+	if (!shown) {
+		skipped_ticks++;
+		for (size_t v : live_) {
+			View &view = views_[v];
+			std::swap(view.vis, view.vis_new); // back to the views of the last tick shown
+			view.out.clear(), view.unrel.clear();
+		}
+		udp_.tick_flush();
+		tick++;
+		return;
+	}
+	if (audit_ && tick % (uint32_t)audit_ == 0) {
+		// The audit: what FDB holds for each block must be what this shown tick
+		// wrote. The bots never read FDB, so this is the check that sees a frame
+		// sent for state that was not committed.
+		std::string got;
+		for (int b = 0; b < blocks_used; b++) {
+			if (!fdb_.read_block((uint32_t)b, got)) {
+				audit_unread++;
+				continue;
+			}
+			audited++;
+			if (got != last_packed_[(size_t)b]) audit_mismatch++;
+		}
+	}
 	auto t2 = std::chrono::steady_clock::now();
 	send_views();
 	udp_.tick_flush();

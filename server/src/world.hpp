@@ -70,6 +70,9 @@ class World : public NetHandler {
 	double sim_ms = 0, fdb_ms = 0, fan_ms = 0;
 	uint64_t bytes = 0;
 	int colours = 1, blocks_used = 0;
+	int audit_ = 0; // read the blocks back every audit_ ticks (0 = off)
+	uint64_t audited = 0, audit_mismatch = 0, audit_unread = 0, skipped_ticks = 0;
+	bool send_on_failure_ = false; // planted lane: the old, less strict behaviour
 
   private:
 	Udp &udp_;
@@ -78,6 +81,8 @@ class World : public NetHandler {
 	int blocks_, reach_;
 	int64_t colour_rv_ = -1;
 	std::vector<size_t> in_flight_; // the last colour's blocks, committing during build_views
+	bool commit_ok_ = true; // every earlier colour of this tick committed
+	std::vector<std::string> last_packed_; // each block's last committed rows, for --audit
 	bool plant_;
 	std::vector<uint64_t> bkeys_; // the tick's blocks: players sorted by cell before they move
 	std::vector<BlockTxn> txns_;
@@ -166,7 +171,7 @@ class World : public NetHandler {
 	void run_block(size_t b);
 	void encode_and_grid();
 	void commit_start();
-	void commit_finish();
+	bool commit_finish();
 	void build_views();
 	void send_views();
 	void build_view(size_t v, Scratch &sc);

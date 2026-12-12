@@ -93,3 +93,35 @@ jobs:
         with:
           name: ramp
           path: out/
+
+  # The fault lanes (tools/lanes): control and gold are gates; planted and
+  # release are planted defects the audit must catch; fuzz explores.
+  lanes:
+    needs: tide-bot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: entry
+      - uses: actions/download-artifact@v4
+        with:
+          name: tide-bot
+          path: bot
+      - name: Clean Ubuntu 24.04 box, install.sh, build.sh
+        run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
+      - name: The fault lanes
+        run: chmod +x bot/tide-bot && bash entry/tools/lanes/lanes.sh entry bot/tide-bot
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lanes
+          path: out/lanes/
+
+  # The braid's commit order, searched with vsrel (tools/braid).
+  braid:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash tools/braid/build.sh "$RUNNER_TEMP/vsrel"
+      - run: bash tools/braid/check.sh "$RUNNER_TEMP/vsrel"

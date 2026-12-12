@@ -1,32 +1,44 @@
 #!/usr/bin/env bash
-# The fault lanes: control, gold, fuzz, planted. Each is the minimal valid check
-# (200 players, 65 s, seed 1) against the server in container gramp, with --audit 20.
-BOT=$HOME/src/mmo-server-challenge/target/release/tide-bot
-OUT=/tmp/ramp/lanes; mkdir -p $OUT
-LANES=${LANES:-control gold fuzz planted release} # run a subset: LANES="fuzz30" lanes.sh
+# The fault lanes. Each runs the minimal valid check (200 players, 65 s, seed 1)
+# against run.sh in the CI box (tools/ci/box.sh), with the audit every 20 ticks.
+# Usage: lanes.sh <entry-dir> <tide-bot>   (LANES="gold fuzz" runs a subset;
+#        DOCKER=podman on a desk without docker; TASKSET="taskset -c 8-15" pins the bots)
+# Writes out/lanes/: each lane's server and bot logs, and summary.txt.
+# Gates: control and gold must pass. fuzz explores the failure space and fails
+# only on a bad block or a lost or stale player. planted and release are planted
+# defects: each must be caught, so its lane passes only when the audit sees it.
+set -uo pipefail
+ENTRY=$(cd "$1" && pwd) BOT=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+DOCKER=${DOCKER:-docker} LANES=${LANES:-control gold fuzz planted release} TASKSET=${TASKSET:-}
+OUT=out/lanes
+mkdir -p "$OUT"
+fail=0
+num() { grep -oE "$1 [0-9]+" <<<"$2" | tail -1 | cut -d' ' -f2; }
 lane() { # name, server flags, rule
 	local name=$1 flags=$2 rule=$3
 	case " $LANES " in *" $name "*) ;; *) return ;; esac
-	podman exec gramp bash -c 'pkill -u u -x garrison-server; pkill -u u -x fdbserver; sleep 1; rm -rf /tmp/garrison-fdb.*'
-	podman exec gramp sed -i "s|--cluster \"\$CF\" --t0 \"\$T0\"[^&]*&|--cluster \"\$CF\" --t0 \"\$T0\" --threads 4 --audit 20 $flags \&|" /work/run.sh
-	podman exec -d gramp su u -c "cd /work && PORT=7400 HOTSPOT_SEED=1 taskset -c 0-7 bash run.sh > /work/lane-$name.log 2>&1"
-	for i in $(seq 1 40); do ss -uln | grep -q ':7400 ' && break; sleep 1; done
-	taskset -c 8-15 $BOT --port 7400 --ports 16 --seed 1 --bot-seed 1 --mode check --secs 65 --terrain /tmp/ramp/terrain.txt > $OUT/bot-$name.log 2>&1
-	podman exec gramp cat /work/lane-$name.log > $OUT/server-$name.log
-	local verdict=$(grep -oE "CONFORMANT|NOT CONFORMANT" $OUT/bot-$name.log | head -1)
-	local exact=$(grep -E "FAIL +(positions exact|movement exact|move acks|USE balances exact|layer switches|terrain respected)" $OUT/bot-$name.log | wc -l)
-	local last=$(grep -E "^tick [0-9]+ \|" $OUT/server-$name.log | tail -1)
-	local r=$(echo "$last" | grep -oE "retries [0-9]+" | cut -d' ' -f2) g=$(echo "$last" | grep -oE "gave-up [0-9]+" | cut -d' ' -f2)
-	local inj=$(echo "$last" | grep -oE "injected [0-9]+" | cut -d' ' -f2) bad=$(echo "$last" | grep -oE "audit [0-9]+/[0-9]+" | cut -d' ' -f2) sk=$(echo "$last" | grep -oE "skipped [0-9]+" | cut -d' ' -f2)
-	local lo=$(echo "$last" | grep -oE "lost [0-9]+" | cut -d' ' -f2) st=$(echo "$last" | grep -oE "stale [0-9]+" | cut -d' ' -f2)
-	local cr=$(echo "$last" | grep -oE "crossings [0-9]+" | cut -d' ' -f2) ke=$(echo "$last" | grep -oE "kept [0-9]+" | cut -d' ' -f2) re=$(echo "$last" | grep -oE "released [0-9]+" | cut -d' ' -f2)
-	local ok=$(L=$lo T=$st C=$cr S=$sk R=$r G=$g I=$inj B=${bad%%/*} N=${bad##*/} V="$verdict" X=$exact bash -c "$rule" && echo SUCCESS || echo FAILURE)
-	echo "$name | flags: $flags | bot: $verdict, exact-check failures $exact | retries $r gave-up $g injected $inj | audit bad/checked $bad | skipped ticks $sk | braid: crossings $cr kept $ke released $re lost $lo stale $st | lane: $ok"
+	"$DOCKER" exec box bash -c 'pkill -x garrison-server; pkill -x fdbserver; sleep 1; rm -rf /tmp/garrison-fdb.* /dev/shm/garrison-fdb.*'
+	"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED=1 -e PORT=7000 \
+		-e GARRISON_FLAGS="--threads 4 --audit 20 $flags" -w /entry box bash ./run.sh >"$OUT/server-$name.log" 2>&1 &
+	for _ in $(seq 1 40); do ss -uln | grep -q ':7000 ' && break; sleep 1; done
+	$TASKSET "$BOT" --port 7000 --seed 1 --bot-seed 1 --transport udp --terrain "$ENTRY/terrain.txt" \
+		--mode check --count 200 --secs 65 >"$OUT/bot-$name.log" 2>&1
+	local v x last
+	v=$(grep -oE "NOT CONFORMANT|CONFORMANT" "$OUT/bot-$name.log" | head -1)
+	x=$(grep -cE "FAIL +(positions exact|movement exact|move acks|USE balances exact|layer switches|terrain respected)" "$OUT/bot-$name.log")
+	last=$(grep -E "^tick [0-9]+ \|" "$OUT/server-$name.log" | tail -1)
+	local R G I B N S L T C K E
+	R=$(num retries "$last") G=$(num gave-up "$last") I=$(num injected "$last") S=$(num skipped "$last")
+	B=$(grep -oE "audit [0-9]+/[0-9]+" <<<"$last" | cut -d' ' -f2) N=${B##*/} B=${B%%/*}
+	L=$(num lost "$last") T=$(num stale "$last") C=$(num crossings "$last") K=$(num kept "$last") E=$(num released "$last")
+	local ok=FAILURE
+	if [ -n "$last" ] && V="$v" R=$R G=$G I=$I S=$S B=$B N=$N L=$L T=$T C=$C bash -c "$rule"; then ok=SUCCESS; else fail=1; fi
+	echo "$name | flags: $flags | bot: $v, exact-check failures $x | retries $R gave-up $G injected $I | audit bad/checked $B/$N | skipped ticks $S | braid: crossings $C kept $K released $E lost $L stale $T | lane: $ok" | tee -a "$OUT/summary.txt"
 }
 lane control "" '[ "$V" = CONFORMANT ] && [ "$R" = 0 ] && [ "$B" = 0 ] && [ "$N" -gt 0 ] && [ "$S" = 0 ] && [ "$C" -gt 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
 lane gold "--inject-fail 50" '[ "$V" = CONFORMANT ] && [ "$I" -gt 0 ] && [ "$R" -ge "$I" ] && [ "$B" = 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
-# fuzz explores the failure space; it is not a gate. It reports, and fails only on a bad block.
 lane fuzz "--buggify 5" '[ "$B" = 0 ] && [ "$L" = 0 ] && [ "$T" = 0 ]'
 lane planted "--buggify 5 --no-retry 1 --send-on-failure 1" '[ "$B" -gt 0 ]'
-# release: a source drops a crossing player before its destination is confirmed; the audit must see a player lost
 lane release "--buggify 5 --no-retry 1 --early-release 1" '[ "$L" -gt 0 ]'
+"$DOCKER" exec box bash -c 'pkill -x garrison-server; pkill -x fdbserver' || true
+exit $fail

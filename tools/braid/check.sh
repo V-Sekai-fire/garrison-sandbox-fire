@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # The braid's commit order, checked with vsrel (V-Sekai-fire/hidama-logic-language).
-# Usage: check.sh <dir holding vsrel_to_json, vkrc and vkr_native>
-# The cycle searches outgrow the runtime's 24M-word heap; build vkr_native from a copy of
-# relations/runtime/vkr_runtime.cpp with HEAP_WORDS (192u << 20) and the buffers' static_assert at 1024u << 20.
+# Usage: check.sh <dir>, where build.sh <dir> built vsrel_to_json, vkrc and vkr_native.
 set -eu
 B=$1; D=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d)
 # A search that ran out of heap stops with "!memory": its count is not an answer.

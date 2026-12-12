@@ -29,6 +29,7 @@ when nothing has checked it.
   `resident_proof` on the MuJoCo guest) and `netphysd-seal` green, covering
   hidama-flowrv, hidama-island and hidama-logic-store.
 - hidama-logic-language PR #36: CI green.
+- Round 1 of the validation frontier (`CHANGELOG.md`): L1 and L3.
 - `git subrepo status` and `git subrepo fetch --all` on hidama-netphysd; prek
   on this repository's pull requests.
 
@@ -70,8 +71,9 @@ this inventory that is not "In the tree".
 
 | Technology | Role | Source | State | Validated |
 | --- | --- | --- | --- | --- |
-| FoundationDB 8.0.1, stock (`apple/foundationdb`) | Authoritative rows, one strict-serializable transaction a tick at 20 Hz | 6003, 6005 | Planned (Apple's `.deb` from `install.sh`) | |
-| FDB C ABI (`fdb_c.h`, `libfdb_c`) | The host's only link to FDB | 6005, 6010 | Spike (6010 is a document) | |
+| FoundationDB 8.0.1, stock (`apple/foundationdb`), Apple's `.deb` from `install.sh` | Installed on a clean Ubuntu 24.04 as root, available at once | 6005, round 1 L1 | Planned | ✅ |
+| One strict-serializable FDB transaction a tick at 20 Hz | Authoritative rows; p99 commit at most half the tick | 6003, round 1 L2 | Planned (passes to 1,000 players, not 5,000) | |
+| FDB C ABI (`fdb_c.h`, `libfdb_c`) | The host's only link to FDB, at the library's own maximum API version | 6005, 6010, round 1 L3 | Planned | ✅ |
 | fdbserver simulation | Deterministic local testing | 6005 | Planned | |
 | Rows: home, port, player, unit, terrain, remnant, POI | The world state, keyed `(zone, kind, ...)` | 6003 | Planned | |
 | hidama-netphysd (`netphysd`, `libnetphys`) | The server: a FoundationDB layer on the challenge's UDP ports, with a FlowRV guest | 6003, 6005 | Upstream (hidama-netphysd) | |
@@ -162,14 +164,15 @@ Archived until further notice; kept so their parts can be salvaged.
 
 ### Conflicts to settle
 
-- [ ] FDB version: 6005 uses 8.0.1. Spike 6010 measured
-  7.4.10 (system) and 7.3.82 (fork) on this desk, not 8.0.1.
-- [ ] FDB on the box: `build.sh` has 10 minutes and the box starts clean. A
-  source build of FDB 8.0.1 does not fit; `install.sh` must install a prebuilt
-  FDB, and the rules allow no prebuilt binaries in the folder. Check this
-  against the rules.
-- [ ] Per-tick FDB commit at 20 Hz on the player path: measure commit latency
-  against the 50 ms tick.
+- [x] FDB version: 8.0.1 pairs with its own `libfdb_c` at API 800 (round 1
+  L3); a host selects the library's maximum.
+- [x] FDB on the box: `install.sh` installs Apple's official 8.0.1 `.deb`
+  (the rules allow "apt, official tarballs"); nothing prebuilt is committed
+  (round 1 L1).
+- [x] Per-tick FDB commit at 20 Hz: measured (round 1 L2).
+- [ ] One commit of every player row a tick passes at 1,000 players and fails
+  at 5,000 (p99 33 to 37 ms): raise the limit (round 2 candidates in
+  `CHANGELOG.md`).
 - [ ] glTF 2.1 is a draft and `KHR_brep` a proposal; both can change before
   the 2026-12-26 deadline.
 - [ ] The codec (6002) bakes glTF 2.1 meshes and the browser client draws

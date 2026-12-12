@@ -1,13 +1,46 @@
 // The FoundationDB layer (RFD66606-6003): the world's rows live in FDB under the
-// tuple subspace ("tidepool"). Each tick's changed rows are set (or cleared) in
-// ONE strict-serializable transaction, and the tick's frames go out only after
-// that transaction commits.
+// tuple subspace ("tidepool"). A tick is a set of block transactions: each block
+// of players (a contiguous run of the spatial grid) sets its changed rows in its
+// own strict-serializable transaction, built and committed on its own core.
+// Blocks of one colour commit at the same time; every key a block writes is
+// also a read-conflict range, so if two blocks of one colour ever touch the
+// same row FDB refuses one of them (not_committed): the colouring is checked by
+// FDB itself. Colours commit one after another; the tick's frames go out only
+// after every block has committed.
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 struct FDB_database;
+struct FDB_transaction;
+struct FDB_future;
+
+class FdbLayer;
+
+class BlockTxn {
+  public:
+	void set_player(uint32_t id, const uint8_t *row, size_t n);
+	void set_name(uint32_t id, const std::string &name);
+	void clear_player(uint32_t id);
+	void set_tick(const uint8_t *row, size_t n);
+	bool empty() const { return ops_.empty(); }
+	size_t size() const { return ops_.size(); }
+	void clear() { ops_.clear(); }
+
+	struct Op {
+		bool clear;
+		std::string key, val;
+	};
+
+  private:
+	friend class FdbLayer;
+	std::vector<Op> ops_;
+	FDB_transaction *tr_ = nullptr;
+	FDB_future *f_ = nullptr;
+	int attempts_ = 0;
+};
 
 class FdbLayer {
   public:
@@ -16,23 +49,13 @@ class FdbLayer {
 	bool open(const std::string &cluster_file);
 	// Clear the subspace: each run starts a fresh world at tick 0.
 	bool reset();
-	// One tick's writes, then commit. Returns false (and logs) when the commit
-	// fails after its retries; the transaction has a 1 s timeout.
-	void set_player(uint32_t id, const uint8_t *row, size_t n);
-	void set_name(uint32_t id, const std::string &name);
-	void clear_player(uint32_t id);
-	void set_tick(uint32_t tick, const uint8_t *row, size_t n);
-	bool commit();
-	size_t pending() const { return ops_.size(); }
-	uint64_t commits = 0, failures = 0, rows = 0;
-	double last_ms = 0;
+	// Commit a colour's blocks at once (callable from the worker that built the
+	// block), then wait for all of them, retrying a block on a retryable error.
+	void start(BlockTxn &b);
+	bool finish(BlockTxn &b); // false: given up after retries
+	std::atomic<uint64_t> commits{0}, failures{0}, rows{0}, colour_conflicts{0};
 
   private:
-	struct Op {
-		bool clear;
-		std::string key, val;
-	};
-	std::vector<Op> ops_;
 	FDB_database *db_ = nullptr;
 };
 

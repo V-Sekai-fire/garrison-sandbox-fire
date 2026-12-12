@@ -91,7 +91,6 @@ bool Udp::start(const char *bind, uint16_t port, int nports) {
 		epoll_ctl(ep_, EPOLL_CTL_ADD, s, &ev);
 		socks_.push_back(s);
 	}
-	queues_.resize(socks_.size());
 	return true;
 }
 
@@ -411,7 +410,8 @@ std::vector<Shared> Udp::chunk_broadcast(const Buf &b) {
 	return v;
 }
 
-Buf Udp::take_buf() {
+Buf Udp::take_buf(Tx &tx) {
+	auto &pool_ = tx.pool;
 	if (pool_.empty()) {
 		Buf b;
 		b.reserve(4 * DGRAM_MAX);
@@ -423,8 +423,9 @@ Buf Udp::take_buf() {
 	return b;
 }
 
-uint64_t Udp::send_tick(Session *s, const Buf &events, const std::vector<Shared> &bcast, const Buf &rel, const Buf &unrel,
-                        uint32_t tick) {
+uint64_t Udp::send_tick(Tx &tx, Session *s, const Buf &events, const std::vector<Shared> &bcast, const Buf &rel,
+                        const Buf &unrel, uint32_t tick) {
+	if (tx.queues.size() < socks_.size()) tx.queues.resize(socks_.size());
 	auto add = [&](RelOut &&m) {
 		s->out_bytes += m.bytes().size();
 		m.seq = s->next_seq++;
@@ -439,7 +440,7 @@ uint64_t Udp::send_tick(Session *s, const Buf &events, const std::vector<Shared>
 		s->kill = true;
 		return 0;
 	}
-	Buf buf = take_buf();
+	Buf buf = take_buf(tx);
 	Packer pk(buf, s->id, s->recv_next, tick, s->next_seq);
 	for (auto &m : s->out) {
 		if (m.sent_tick != NEVER && tick - m.sent_tick < RESEND_TICKS) continue;
@@ -450,35 +451,36 @@ uint64_t Udp::send_tick(Session *s, const Buf &events, const std::vector<Shared>
 	size_t segs = pk.finish();
 	uint64_t total = buf.size();
 	if (segs <= MAX_SEGS) {
-		push(Out{s->sock, s->addr, std::move(buf), segs});
+		push(tx, Out{s->sock, s->addr, std::move(buf), segs});
 	} else {
 		for (size_t off = 0; off < buf.size(); off += MAX_SEGS * DGRAM_MAX) {
 			size_t e = std::min(buf.size(), off + MAX_SEGS * DGRAM_MAX);
-			Buf b = take_buf();
+			Buf b = take_buf(tx);
 			b.assign(buf.begin() + off, buf.begin() + e);
-			push(Out{s->sock, s->addr, std::move(b), (b.size() + DGRAM_MAX - 1) / DGRAM_MAX});
+			size_t ns = (b.size() + DGRAM_MAX - 1) / DGRAM_MAX;
+			push(tx, Out{s->sock, s->addr, std::move(b), ns});
 		}
-		pool_.push_back(std::move(buf));
+		tx.pool.push_back(std::move(buf));
 	}
 	return total;
 }
 
-void Udp::push(Out &&o) {
+void Udp::push(Tx &tx, Out &&o) {
 	size_t si = (size_t)o.sock;
-	queues_[si].push_back(std::move(o));
-	if (queues_[si].size() >= BATCH) flush_one(si);
+	tx.queues[si].push_back(std::move(o));
+	if (tx.queues[si].size() >= BATCH) flush_one(tx, si);
 }
 
-void Udp::flush() {
-	for (size_t i = 0; i < queues_.size(); i++) flush_one(i);
+void Udp::flush(Tx &tx) {
+	for (size_t i = 0; i < tx.queues.size(); i++) flush_one(tx, i);
 }
 
-void Udp::flush_one(size_t si) {
-	auto &q = queues_[si];
+void Udp::flush_one(Tx &tx, size_t si) {
+	auto &q = tx.queues[si];
 	if (q.empty()) return;
 	send_batch(si, q);
 	for (auto &o : q)
-		if (pool_.size() < 256) pool_.push_back(std::move(o.buf));
+		if (tx.pool.size() < 256) tx.pool.push_back(std::move(o.buf));
 	q.clear();
 }
 
@@ -488,10 +490,11 @@ void Udp::send_batch(size_t si, std::vector<Out> &q) {
 	std::vector<std::array<uint64_t, 4>> cms;
 	std::vector<size_t> segs;
 	size_t cap = 0;
-	for (auto &o : q) cap += gso_ ? 1 : o.segs;
+	bool gso = gso_.load(std::memory_order_relaxed);
+	for (auto &o : q) cap += gso ? 1 : o.segs;
 	msgs.reserve(cap), iovs.reserve(cap), cms.resize(cap), segs.reserve(cap);
 	for (auto &o : q) {
-		if (gso_) {
+		if (gso) {
 			iovs.push_back({o.buf.data(), o.buf.size()});
 			segs.push_back(o.segs);
 		} else {
@@ -503,7 +506,7 @@ void Udp::send_batch(size_t si, std::vector<Out> &q) {
 	}
 	size_t j = 0;
 	for (auto &o : q) {
-		size_t parts = gso_ ? 1 : o.segs;
+		size_t parts = gso ? 1 : o.segs;
 		for (size_t p = 0; p < parts; p++, j++) {
 			mmsghdr m{};
 			m.msg_hdr.msg_name = (void *)&o.addr;
@@ -528,7 +531,7 @@ void Udp::send_batch(size_t si, std::vector<Out> &q) {
 		int r = sendmmsg(socks_[si], msgs.data() + done, (unsigned)(msgs.size() - done), 0);
 		if (r <= 0) {
 			if (errno == EINTR) continue;
-			if (gso_ && (errno == EIO || errno == EINVAL || errno == ENOPROTOOPT) && segs[done] > 1) {
+			if (gso && (errno == EIO || errno == EINVAL || errno == ENOPROTOOPT) && segs[done] > 1) {
 				fprintf(stderr, "udp: GSO refused (%s); sending datagrams one by one\n", strerror(errno));
 				gso_ = false;
 				std::vector<Out> rest;

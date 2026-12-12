@@ -50,8 +50,8 @@ static std::string clean_name(const std::string &name, uint32_t id) {
 	return n;
 }
 
-World::World(uint64_t seed, TerrainMap map, Udp &udp, FdbLayer &fdb)
-    : udp_(udp), fdb_(fdb), map_(std::move(map)), rng_{seed ^ 0xA5A55A5ADEADBEEFull ^ now_nanos()},
+World::World(uint64_t seed, TerrainMap map, Udp &udp, FdbLayer &fdb, TickPool &pool, int blocks)
+    : udp_(udp), fdb_(fdb), pool_(pool), blocks_(blocks < 1 ? 1 : blocks), scratch_((size_t)pool.threads()), map_(std::move(map)), rng_{seed ^ 0xA5A55A5ADEADBEEFull ^ now_nanos()},
       start_(GRID * GRID + 1, 0), stock_(STOCK_GRID * STOCK_GRID, 1.0f), big_(seed, map_),
       server_best_(game().species.size(), 0) {
 	for (auto &z : zone_frenzy_) z.next_start = 600 + rng_.below(1200);
@@ -572,12 +572,6 @@ void World::on_chat(size_t slot, const std::string &text) {
 void World::simulate() {
 	const Game &g = game();
 	for (size_t s = 0; s < alive_.size(); s++) {
-		if (!alive_[s]) continue;
-		auto [dx, dy] = dirs_[s];
-		if (dx == 0.0f && dy == 0.0f) continue;
-		std::tie(xs_[s], ys_[s]) = step_terrain(map_, xs_[s], ys_[s], dx, dy, layers_[s]);
-	}
-	for (size_t s = 0; s < alive_.size(); s++) {
 		if (next_event_[s] > tick || !alive_[s]) continue;
 		auto &cast = players_[s]->cast;
 		if (!cast) {
@@ -668,42 +662,91 @@ void World::simulate() {
 	}
 }
 
-void World::encode_and_grid() {
-	size_t n = alive_.size();
-	keys_.clear();
-	for (size_t i = 0; i < n; i++) {
-		if (!alive_[i]) continue;
-		auto &r = recs_[i];
-		std::memcpy(&r[0], &ids_[i], 4);
-		std::memcpy(&r[4], &xs_[i], 4);
-		std::memcpy(&r[8], &ys_[i], 4);
-		r[12] = states_[i];
-		changed_[i] = states_[i] != prev_states_[i];
-		prev_states_[i] = states_[i];
-		auto [cx, cy] = cell_xy(xs_[i], ys_[i]);
-		keys_.push_back(((uint64_t)(cy * GRID + cx) << 32) | i);
-	}
-	std::sort(keys_.begin(), keys_.end());
-	items_.resize(keys_.size()), px_.resize(keys_.size()), py_.resize(keys_.size());
-	gid_.resize(keys_.size()), fl_.resize(keys_.size());
-	for (size_t j = 0; j < keys_.size(); j++) {
-		uint32_t q = (uint32_t)keys_[j];
-		items_[j] = q, px_[j] = xs_[q], py_[j] = ys_[q], gid_[j] = ids_[q];
-		uint8_t f = 0;
-		if (changed_[q]) f |= FL_CHANGED;
-		if (chat_idx_[q] != NONE) f |= FL_CHAT;
-		if ((tick + ids_[q]) % FAR_EVERY == 0) f |= FL_DUE;
-		fl_[j] = f;
-	}
-	size_t j = 0;
-	for (size_t c = 0; c <= GRID * GRID; c++) {
-		while (j < keys_.size() && (keys_[j] >> 32) < c) j++;
-		start_[c] = (uint32_t)j;
-	}
+// Movement: every player's step is its own (one colour), so it runs on every core.
+void World::move_all() {
+	pool_.parallel_for(alive_.size(), [&](size_t lo, size_t hi, int) {
+		for (size_t s = lo; s < hi; s++) {
+			if (!alive_[s]) continue;
+			auto [dx, dy] = dirs_[s];
+			if (dx == 0.0f && dy == 0.0f) continue;
+			std::tie(xs_[s], ys_[s]) = step_terrain(map_, xs_[s], ys_[s], dx, dy, layers_[s]);
+		}
+	});
 }
 
-// The FDB layer step: every row that changed this tick, in one transaction.
-void World::commit_rows() {
+void World::encode_and_grid() {
+	size_t n = alive_.size();
+	keys_.resize(n);
+	pool_.parallel_for(n, [&](size_t lo, size_t hi, int) {
+		for (size_t i = lo; i < hi; i++) {
+			if (!alive_[i]) {
+				keys_[i] = UINT64_MAX;
+				continue;
+			}
+			auto &r = recs_[i];
+			std::memcpy(&r[0], &ids_[i], 4);
+			std::memcpy(&r[4], &xs_[i], 4);
+			std::memcpy(&r[8], &ys_[i], 4);
+			r[12] = states_[i];
+			changed_[i] = states_[i] != prev_states_[i];
+			prev_states_[i] = states_[i];
+			auto [cx, cy] = cell_xy(xs_[i], ys_[i]);
+			keys_[i] = ((uint64_t)(cy * GRID + cx) << 32) | i;
+		}
+	});
+	std::sort(keys_.begin(), keys_.end());
+	keys_.resize(online);
+	size_t m = keys_.size();
+	items_.resize(m), px_.resize(m), py_.resize(m), gid_.resize(m), fl_.resize(m);
+	pool_.parallel_for(m, [&](size_t lo, size_t hi, int) {
+		for (size_t j = lo; j < hi; j++) {
+			uint32_t q = (uint32_t)keys_[j];
+			items_[j] = q, px_[j] = xs_[q], py_[j] = ys_[q], gid_[j] = ids_[q];
+			uint8_t f = 0;
+			if (changed_[q]) f |= FL_CHANGED;
+			if (chat_idx_[q] != NONE) f |= FL_CHAT;
+			if ((tick + ids_[q]) % FAR_EVERY == 0) f |= FL_DUE;
+			fl_[j] = f;
+		}
+	});
+	pool_.parallel_for(GRID * GRID + 1, [&](size_t lo, size_t hi, int) {
+		size_t j = (size_t)(std::lower_bound(keys_.begin(), keys_.end(), (uint64_t)lo << 32) - keys_.begin());
+		for (size_t c = lo; c < hi; c++) {
+			while (j < m && (keys_[j] >> 32) < c) j++;
+			start_[c] = (uint32_t)j;
+		}
+	});
+}
+
+// The FDB layer's blocks: K contiguous runs of the spatially sorted players.
+// Blocks are coloured greedily, in block order, as interactor-avbd-guest colours
+// its body blocks: a block takes the lowest colour no earlier block it conflicts
+// with holds. Two blocks conflict when one may write a row the other writes. In
+// Tidepool a player's tick writes only its own row, so no two blocks conflict and
+// every block is colour 0; FDB's read-conflict ranges (fdb_layer.hpp) check that.
+void World::colour_blocks() {
+	size_t m = keys_.size();
+	// at least BLOCK_MIN players a block: a transaction costs the FDB network thread more than a few rows
+	constexpr size_t BLOCK_MIN = 512;
+	blocks_used = (int)std::clamp<size_t>((m + BLOCK_MIN - 1) / BLOCK_MIN, 1, (size_t)blocks_);
+	block_start_.assign((size_t)blocks_used + 1, 0);
+	for (int b = 0; b <= blocks_used; b++) block_start_[(size_t)b] = m * (size_t)b / (size_t)blocks_used;
+	block_colour_.assign((size_t)blocks_used, 0);
+	auto conflicts = [](size_t, size_t) { return false; }; // own rows only
+	colours = 1;
+	for (size_t b = 0; b < (size_t)blocks_used; b++) {
+		uint64_t taken = 0;
+		for (size_t bb = 0; bb < b; bb++)
+			if (conflicts(b, bb)) taken |= 1ull << block_colour_[bb];
+		int c = 0;
+		while ((taken >> c) & 1) c++;
+		block_colour_[b] = c;
+		colours = std::max(colours, c + 1);
+	}
+	if (txns_.size() < (size_t)blocks_used + 1) txns_.resize((size_t)blocks_used + 1);
+}
+
+void World::build_block(size_t b) {
 	struct Row {
 		float x, y;
 		uint8_t layer, state, boat, pad;
@@ -711,52 +754,85 @@ void World::commit_rows() {
 		uint64_t use_total, cents;
 	};
 	static_assert(sizeof(Row) == 32);
-	for (uint32_t id : gone_) fdb_.clear_player(id);
-	gone_.clear();
-	for (size_t i = 0; i < alive_.size(); i++) {
-		if (!alive_[i]) continue;
+	BlockTxn &t = txns_[b];
+	for (size_t j = block_start_[b]; j < block_start_[b + 1]; j++) {
+		size_t i = items_[j];
 		const Player &p = *players_[i];
 		Row r{xs_[i], ys_[i], layers_[i], states_[i], boat_lv_[i], 0, move_seq_[i], p.use_total, p.cents};
-		std::array<uint8_t, 32> b;
-		std::memcpy(b.data(), &r, 32);
+		std::array<uint8_t, 32> row;
+		std::memcpy(row.data(), &r, 32);
 		if (row_new_[i]) {
-			fdb_.set_name(ids_[i], names_[i]);
+			t.set_name(ids_[i], names_[i]);
 			row_new_[i] = false;
-		} else if (b == rows_[i]) continue;
-		rows_[i] = b;
-		fdb_.set_player(ids_[i], b.data(), 32);
+		} else if (row == rows_[i]) continue;
+		rows_[i] = row;
+		t.set_player(ids_[i], row.data(), 32);
 	}
+	if (!t.empty()) fdb_.start(t);
+}
+
+// One tick's commit: the world transaction (the tick row, departed players) and
+// every block's transaction; a colour's blocks build and commit on all cores at
+// once, colours one after another. Frames go out after the last commit.
+void World::commit_rows() {
+	colour_blocks();
+	BlockTxn &w = txns_[(size_t)blocks_used];
+	for (uint32_t id : gone_) w.clear_player(id);
+	gone_.clear();
 	uint8_t t[20];
 	std::memcpy(t, &tick, 4);
 	std::memcpy(t + 4, &big_.x, 8);
 	std::memcpy(t + 12, &big_.y, 8);
-	fdb_.set_tick(tick, t, sizeof t);
-	fdb_.commit();
+	w.set_tick(t, sizeof t);
+	fdb_.start(w);
+	std::vector<size_t> mine;
+	for (int c = 0; c < colours; c++) {
+		mine.clear();
+		for (size_t b = 0; b < (size_t)blocks_used; b++)
+			if (block_colour_[b] == c) mine.push_back(b);
+		pool_.parallel_for(mine.size(), [&](size_t lo, size_t hi, int) {
+			for (size_t k = lo; k < hi; k++) build_block(mine[k]);
+		}, 1);
+		for (size_t b : mine)
+			if (!txns_[b].empty()) fdb_.finish(txns_[b]);
+	}
+	fdb_.finish(w);
 }
 
+// Fan-out: every view is its own, so each core builds and sends a share.
 void World::fanout() {
 	auto bchunks = Udp::chunk_broadcast(bcast_);
-	for (size_t v = 0; v < alive_.size(); v++) {
-		if (!alive_[v]) continue;
-		build_view(v);
-		View &view = views_[v];
-		bytes += udp_.send_tick(players_[v]->sess, view.events, bchunks, view.out, view.unrel, tick);
-		view.events.clear(), view.out.clear(), view.unrel.clear();
-	}
-	udp_.flush();
+	live_.clear();
+	for (size_t v = 0; v < alive_.size(); v++)
+		if (alive_[v]) live_.push_back(v);
+	pool_.parallel_for(live_.size(), [&](size_t lo, size_t hi, int th) {
+		Scratch &sc = scratch_[(size_t)th];
+		for (size_t k = lo; k < hi; k++) {
+			size_t v = live_[k];
+			build_view(v, sc);
+			View &view = views_[v];
+			sc.bytes += udp_.send_tick(sc.tx, players_[v]->sess, view.events, bchunks, view.out, view.unrel, tick);
+			view.events.clear(), view.out.clear(), view.unrel.clear();
+		}
+		udp_.flush(sc.tx);
+	}, 128);
+	for (auto &sc : scratch_) bytes += sc.bytes, sc.bytes = 0;
 }
 
 static void patch_count(Buf &out, size_t at, uint16_t n) { std::memcpy(&out[at + 7], &n, 2); }
 
-void World::build_view(size_t v) {
+void World::build_view(size_t v, Scratch &sc) {
 	size_t n = alive_.size();
+	auto &stamp_ = sc.stamp;
+	auto &sends_ = sc.sends, &enters_ = sc.enters, &chat_from_ = sc.chat_from;
+	auto &bobs_ = sc.bobs;
 	if (stamp_.size() < n) stamp_.resize(n, 0);
-	gen_ += 2;
-	if (gen_ < 2) {
+	sc.gen += 2;
+	if (sc.gen < 2) {
 		std::fill(stamp_.begin(), stamp_.end(), 0);
-		gen_ = 2;
+		sc.gen = 2;
 	}
-	uint64_t was = (uint64_t)gen_ << 32, kept = (uint64_t)(gen_ + 1) << 32;
+	uint64_t was = (uint64_t)sc.gen << 32, kept = (uint64_t)(sc.gen + 1) << 32;
 	View &view = views_[v];
 	for (auto [idx, id] : view.vis) stamp_[idx] = was | id;
 	sends_.clear(), enters_.clear(), chat_from_.clear(), view.vis_new.clear();
@@ -838,6 +914,7 @@ void World::build_view(size_t v) {
 void World::step() {
 	auto t0 = std::chrono::steady_clock::now();
 	sweep_pending();
+	move_all();
 	simulate();
 	encode_and_grid();
 	sim_ms += ms_since(t0);

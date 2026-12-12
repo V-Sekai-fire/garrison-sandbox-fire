@@ -5,6 +5,8 @@
 //   --terrain P   terrain map (default terrain.txt; `none` = the open map)
 //   --data DIR    data/core.json and data/game_data.json (default data)
 //   --cluster F   FDB cluster file (default: FDB's default cluster file)
+//   --threads N   tick cores (default: all)
+//   --blocks K    FDB block transactions a tick (default 64)
 #include "world.hpp"
 #include <cstdio>
 #include <cstdlib>
@@ -53,7 +55,12 @@ int main(int argc, char **argv) {
 	if (!udp.start("0.0.0.0", (uint16_t)port, nports)) return 1;
 	fprintf(stderr, "garrison server on udp %d-%d | hotspot seed %llu | terrain %s (%d layers, free %X, hotspot %X)\n", port,
 	        port + nports - 1, (unsigned long long)seed, terrain.c_str(), map.layers, map.free, map.hot);
-	World w(seed, std::move(map), udp, fdb);
+	int threads = atoi(arg(argc, argv, "--threads", "0"));
+	if (threads <= 0) threads = (int)std::thread::hardware_concurrency();
+	int blocks = atoi(arg(argc, argv, "--blocks", "64"));
+	TickPool pool(threads);
+	fprintf(stderr, "tick: %d threads, %d blocks\n", pool.threads(), blocks);
+	World w(seed, std::move(map), udp, fdb, pool, blocks);
 	const int64_t TICK = 50'000'000;
 	int64_t next = Udp::now_ns(), last_report = next;
 	uint64_t ticks = 0, late = 0;
@@ -75,11 +82,12 @@ int main(int argc, char **argv) {
 			double secs = (double)(now - last_report) / 1e9, n = (double)std::max<uint64_t>(ticks, 1);
 			fprintf(stderr,
 			        "tick %u | online %zu | avg sim %.2fms fdb %.2fms fanout %.2fms | worst %.2fms | late %llu | out %.1f MB/s "
-			        "| fdb commits %llu failed %llu rows %llu | conns +%llu -%llu slow-kicks %llu tx-drops %llu\n",
+			        "| fdb commits %llu failed %llu rows %llu colour-conflicts %llu | blocks %d colours %d | conns +%llu -%llu slow-kicks %llu tx-drops %llu\n",
 			        w.tick, w.online, w.sim_ms / n, w.fdb_ms / n, w.fan_ms / n, worst, (unsigned long long)late,
-			        (double)w.bytes / secs / 1e6, (unsigned long long)fdb.commits, (unsigned long long)fdb.failures,
-			        (unsigned long long)fdb.rows, (unsigned long long)udp.stats.accepted, (unsigned long long)udp.stats.closed,
-			        (unsigned long long)udp.stats.slow_kicks, (unsigned long long)udp.stats.tx_drops);
+			        (double)w.bytes / secs / 1e6, (unsigned long long)fdb.commits.load(), (unsigned long long)fdb.failures.load(),
+			        (unsigned long long)fdb.rows.load(), (unsigned long long)fdb.colour_conflicts.load(), w.blocks_used, w.colours,
+			        (unsigned long long)udp.stats.accepted.load(), (unsigned long long)udp.stats.closed.load(),
+			        (unsigned long long)udp.stats.slow_kicks.load(), (unsigned long long)udp.stats.tx_drops.load());
 			w.sim_ms = w.fdb_ms = w.fan_ms = 0;
 			w.bytes = 0;
 			ticks = late = 0;

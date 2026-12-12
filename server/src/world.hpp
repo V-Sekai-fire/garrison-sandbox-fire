@@ -5,6 +5,7 @@
 #include "core.hpp"
 #include "fdb_layer.hpp"
 #include "tidepool.hpp"
+#include "tick_pool.hpp"
 #include "udp.hpp"
 #include <array>
 #include <optional>
@@ -53,7 +54,9 @@ struct View {
 
 class World : public NetHandler {
   public:
-	World(uint64_t seed, TerrainMap map, Udp &udp, FdbLayer &fdb);
+	// blocks: how many spatial blocks a tick's FDB writes split into (the answer
+	// never depends on the core count, only the commit partition does)
+	World(uint64_t seed, TerrainMap map, Udp &udp, FdbLayer &fdb, TickPool &pool, int blocks);
 	void on_open(Session *s) override;
 	bool on_msg(Session *s, const CMsg &m) override;
 	void on_close(Session *s) override;
@@ -63,10 +66,25 @@ class World : public NetHandler {
 	size_t online = 0;
 	double sim_ms = 0, fdb_ms = 0, fan_ms = 0;
 	uint64_t bytes = 0;
+	int colours = 1, blocks_used = 0;
 
   private:
 	Udp &udp_;
 	FdbLayer &fdb_;
+	TickPool &pool_;
+	int blocks_;
+	std::vector<BlockTxn> txns_;
+	std::vector<int> block_colour_;
+	std::vector<size_t> block_start_, live_;
+	struct Scratch {
+		std::vector<uint64_t> stamp;
+		uint32_t gen = 0;
+		std::vector<uint32_t> sends, enters, chat_from;
+		std::vector<std::pair<uint32_t, std::pair<int8_t, int8_t>>> bobs;
+		Tx tx;
+		uint64_t bytes = 0;
+	};
+	std::vector<Scratch> scratch_;
 	TerrainMap map_;
 	SplitMix64 rng_;
 	// hot per-slot arrays
@@ -105,11 +123,6 @@ class World : public NetHandler {
 	std::vector<std::string> chats_;
 	Buf bcast_, last_world_;
 	bool world_dirty_ = true;
-	// fan-out scratch
-	std::vector<uint64_t> stamp_;
-	uint32_t gen_ = 0;
-	std::vector<uint32_t> sends_, enters_, chat_from_;
-	std::vector<std::pair<uint32_t, std::pair<int8_t, int8_t>>> bobs_;
 
 	void add_player(Session *s, const std::string &name);
 	void remove_player(size_t slot);
@@ -142,9 +155,12 @@ class World : public NetHandler {
 	void on_open_box(size_t slot, uint8_t tier);
 	void on_pick(size_t slot, uint8_t index);
 	void on_chat(size_t slot, const std::string &text);
+	void move_all();
 	void simulate();
+	void colour_blocks();
+	void build_block(size_t b);
 	void encode_and_grid();
 	void commit_rows();
 	void fanout();
-	void build_view(size_t v);
+	void build_view(size_t v, Scratch &sc);
 };

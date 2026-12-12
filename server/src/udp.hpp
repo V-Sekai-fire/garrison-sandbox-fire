@@ -5,6 +5,7 @@
 // on one thread with epoll over the 16 sockets.
 #pragma once
 #include "proto.hpp"
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -50,7 +51,19 @@ struct NetHandler {
 };
 
 struct NetStats {
-	uint64_t bytes_in = 0, bytes_out = 0, accepted = 0, closed = 0, slow_kicks = 0, tx_drops = 0;
+	std::atomic<uint64_t> bytes_in{0}, bytes_out{0}, accepted{0}, closed{0}, slow_kicks{0}, tx_drops{0};
+};
+
+// One fan-out thread's send queues (sendmmsg batches per socket) and buffers.
+struct Out {
+	int sock;
+	sockaddr_in addr;
+	Buf buf;
+	size_t segs;
+};
+struct Tx {
+	std::vector<std::vector<Out>> queues;
+	std::vector<Buf> pool;
 };
 
 class Udp {
@@ -60,9 +73,10 @@ class Udp {
 	void poll_until(int64_t deadline_ns, NetHandler &h);
 	// One tick's send to one session: queue events, broadcast chunks and rel
 	// frames on the reliable lane, then pack resends + unrel into datagrams.
-	uint64_t send_tick(Session *s, const Buf &events, const std::vector<Shared> &bcast, const Buf &rel, const Buf &unrel,
-	                   uint32_t tick);
-	void flush();
+	// Safe from several threads at once for different sessions, each with its own Tx.
+	uint64_t send_tick(Tx &tx, Session *s, const Buf &events, const std::vector<Shared> &bcast, const Buf &rel,
+	                   const Buf &unrel, uint32_t tick);
+	void flush(Tx &tx);
 	void tick_flush(); // per-tick rate counters
 	void sweep(NetHandler &h); // idle timeouts and killed sessions
 	NetStats stats;
@@ -70,21 +84,13 @@ class Udp {
 	static int64_t now_ns();
 
   private:
-	struct Out {
-		int sock;
-		sockaddr_in addr;
-		Buf buf;
-		size_t segs;
-	};
 	std::vector<int> socks_;
 	int ep_ = -1;
 	uint64_t secret_[2];
 	int64_t t0_;
 	uint32_t next_conn_ = 1;
 	std::unordered_map<uint64_t, std::unique_ptr<Session>> sessions_;
-	std::vector<std::vector<Out>> queues_;
-	std::vector<Buf> pool_;
-	bool gso_ = true;
+	std::atomic<bool> gso_{true};
 	int64_t last_sweep_ = 0;
 
 	uint64_t cookie(const sockaddr_in &a, uint64_t nonce, uint64_t epoch) const;
@@ -93,8 +99,8 @@ class Udp {
 	void close(uint64_t key, bool bye, NetHandler &h);
 	void reply(int si, const sockaddr_in &to, const uint8_t *d, size_t n);
 	bool deliver(Session *s, const uint8_t *body, size_t n, NetHandler &h);
-	void push(Out &&o);
-	void flush_one(size_t si);
+	void push(Tx &tx, Out &&o);
+	void flush_one(Tx &tx, size_t si);
 	void send_batch(size_t si, std::vector<Out> &q);
-	Buf take_buf();
+	static Buf take_buf(Tx &tx);
 };

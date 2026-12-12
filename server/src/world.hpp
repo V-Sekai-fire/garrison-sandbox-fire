@@ -73,6 +73,8 @@ class World : public NetHandler {
 	int audit_ = 0; // read the blocks back every audit_ ticks (0 = off)
 	uint64_t audited = 0, audit_mismatch = 0, audit_unread = 0, skipped_ticks = 0;
 	bool send_on_failure_ = false; // planted lane: the old, less strict behaviour
+	bool frames_wait_ = true; // false (RFD66606-6009): send frames without waiting for, or claiming, the commit
+	int fdb_budget_ms_ = 0; // spike 6009-001b: one latency gate for the tick's FDB step (0: off)
 	bool early_release_ = false; // planted lane: a source drops a crossing player without waiting for its destination
 	// The braid: players crossing between blocks this tick, the copies sources
 	// kept until their destination was confirmed, and the --audit's world check

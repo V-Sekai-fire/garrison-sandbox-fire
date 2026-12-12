@@ -199,21 +199,42 @@ FdbLayer::Warm FdbLayer::warm(double min_s, double max_s, int streak, double max
 	return w;
 }
 
-int64_t FdbLayer::left_ms(int64_t cap) const {
-	if (!deadline_ns) return cap;
-	int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
-	int64_t left = (deadline_ns - now) / 1000000;
-	return std::max<int64_t>(1, std::min(cap, left));
+static int64_t mono_ns() {
+	return std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+bool FdbLayer::timed_wait(FDBFuture *f) {
+	if (wait_left_ns < 0) {
+		wait(f);
+		return true;
+	}
+	if (fdb_future_is_ready(f)) return true;
+	int64_t t0 = mono_ns(), end = t0 + wait_left_ns;
+	bool ready = true;
+	while (!fdb_future_is_ready(f)) {
+		if (mono_ns() >= end) {
+			ready = false;
+			break;
+		}
+		std::this_thread::sleep_for(std::chrono::microseconds(20));
+	}
+	wait_left_ns = std::max<int64_t>(0, wait_left_ns - (mono_ns() - t0));
+	return ready;
 }
 
 int64_t FdbLayer::read_version() {
 	FDBTransaction *tr;
 	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return -1;
-	set_timeout(tr, left_ms(1000));
+	set_timeout(tr, 1000);
 	FDBFuture *f = fdb_transaction_get_read_version(tr);
+	// Past the gate the colour's blocks take their own read versions (-1):
+	// FDB still checks every write against them.
+	bool late = !timed_wait(f);
+	if (late) fdb_transaction_cancel(tr);
 	wait(f);
 	int64_t v = -1;
-	if (!check(fdb_future_get_int64(f, &v), "get_read_version")) v = -1;
+	if (late) timeouts++;
+	else if (!check(fdb_future_get_int64(f, &v), "get_read_version")) v = -1;
 	fdb_future_destroy(f);
 	fdb_transaction_destroy(tr);
 	return v;
@@ -221,9 +242,8 @@ int64_t FdbLayer::read_version() {
 
 void FdbLayer::start(BlockTxn &b, int64_t rv) {
 	if (!b.tr_) {
-		if (deadline_ns && left_ms(commit_timeout_ms) <= 1) return; // the tick's gate is spent: the next tick's commit is the next viable entry
 		if (!check(fdb_database_create_transaction(db_, &b.tr_), "create_transaction")) return;
-		set_timeout(b.tr_, left_ms(commit_timeout_ms));
+		set_timeout(b.tr_, commit_timeout_ms);
 		b.attempts_ = 0;
 		if (rv >= 0) fdb_transaction_set_read_version(b.tr_, rv);
 	}
@@ -239,6 +259,7 @@ bool FdbLayer::finish(BlockTxn &b) {
 	}
 	bool ok = false;
 	for (;;) {
+		if (!timed_wait(b.f_)) fdb_transaction_cancel(b.tr_); // past the gate: abandon it (1025)
 		wait(b.f_);
 		fdb_error_t e = fdb_future_get_error(b.f_);
 		fdb_future_destroy(b.f_);
@@ -251,7 +272,7 @@ bool FdbLayer::finish(BlockTxn &b) {
 			ok = true;
 			break;
 		}
-		if (e == 1031) { // transaction_timed_out: the tick's budget is spent, so no retry
+		if (e == 1031 || e == 1025) { // timed out, or cancelled at the tick's gate: no retry
 			timeouts++;
 			gave_up++;
 			break;
@@ -266,6 +287,7 @@ bool FdbLayer::finish(BlockTxn &b) {
 		}
 		retries++;
 		FDBFuture *r = fdb_transaction_on_error(b.tr_, e);
+		if (!timed_wait(r)) fdb_transaction_cancel(b.tr_);
 		wait(r);
 		fdb_error_t e2 = fdb_future_get_error(r);
 		fdb_future_destroy(r);

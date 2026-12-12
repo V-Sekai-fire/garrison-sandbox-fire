@@ -104,10 +104,35 @@ Objectives, in order:
 3. **Validation, used sparingly (limited resources):** one ramp for a kept
    candidate only, against main's last ramp (6,000).
 
-Levels (fixed attributes; 8 seeds each, the seed draws the hotspot path):
+Levels (fixed attributes; 8 seeds each):
 
-- **L5a** probe at 2,000 players (the runner below saturation).
-- **L5b** probe at 4,000 players (two thirds of main's ramp score).
+- **L5a** probe at 2,000 players (the runner below saturation); its judged
+  window covers hotspot periods 1 to 2 (ticks about 1,600 to 2,900).
+- **L5b** probe at 4,000 players (two thirds of main's ramp score); periods 3
+  to 4 (ticks about 3,900 to 5,200, measured on run 49033716937).
+
+Seeds are problems, not repeats. A seed draws only the hotspot path, and every
+period jumps exactly 3,000 units, so the crowd packs equally tightly on every
+seed (docs/CORE.md); what a seed changes is where the crowd stands. The terrain
+keeps the hotspot on the coast (x 1,000 to 1,550), so a level's 8 seeds are
+chosen, one each, for 8 situations of the crowd (radius 155) against the
+spatial structure's boundaries in the judged periods, by
+`tools/frontier/seeds.cpp` on the server's own path code (first seed of each
+class among seeds 1 to 2,000):
+
+| class | the crowd in the judged periods | L5a seed | L5b seed |
+| --- | --- | --- | --- |
+| 1 | on the top Morton split y=5000 | 36 | 3 |
+| 2 | the jump crosses y=5000 in the window | 1 | 6 |
+| 3 | on a second-level split y=2500 or 7500 | 34 | 106 |
+| 4 | on a third-level split y=1250+2500k | 6 | 44 |
+| 5 | on the x=1250 split | 3 | 1 |
+| 6 | at the world's y edge | 27 | 28 |
+| 7 | interior, 400+ units from every split | 16 | 19 |
+| 8 | x=1250 and a y split cross in the crowd | 2 | 2 |
+
+A class a candidate fails is a finding about that boundary, not noise: the
+round reports which classes moved, not only how many.
 
 Success of a seed, fixed now: the candidate's probe bot passes its hold, and
 its change in cores per 1,000 players is below minus twice the A/A spread,

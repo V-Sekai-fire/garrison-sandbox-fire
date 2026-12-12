@@ -819,6 +819,11 @@ void World::run_block(size_t b) {
 		std::memcpy(&out[4], &tick, 4);
 		std::memcpy(&out[8], &r, 32);
 		packed.append((const char *)out.data(), 40);
+		if (plant_dup_ && j == block_start_[b]) { // planted split brain: the block's first player twice at this tick, one byte apart
+			std::array<uint8_t, 40> twin = out;
+			twin[8] ^= 1;
+			packed.append((const char *)twin.data(), 40);
+		}
 		if (row_new_[i]) {
 			t.set_name(ids_[i], names_[i]);
 			row_new_[i] = false;
@@ -1073,6 +1078,8 @@ void World::step() {
 				auto it = newest.find(id);
 				if (it != newest.end()) {
 					std::memcpy(&have, &it->second[4], 4);
+					// split brain: the same player at the same version, different in two blocks
+					if (have == st && std::memcmp(it->second.data(), &got[o], 40) != 0) audit_split++;
 					if (have >= st) continue;
 				}
 				std::memcpy(newest[id].data(), &got[o], 40);

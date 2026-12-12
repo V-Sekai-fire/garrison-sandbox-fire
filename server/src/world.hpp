@@ -72,6 +72,7 @@ class World : public NetHandler {
 	int colours = 1, blocks_used = 0;
 	int audit_ = 0; // read the blocks back every audit_ ticks (0 = off)
 	uint64_t audited = 0, audit_mismatch = 0, audit_unread = 0, skipped_ticks = 0;
+	bool plant_dup_ = false; // planted lane: each block's first player written twice at one tick, one byte apart
 	bool send_on_failure_ = false; // planted lane: the old, less strict behaviour
 	// Planted defect for the gold check (tools/gold): 1 in N player pairs never
 	// see each other, the same pairs both ways. 0: off.
@@ -86,7 +87,7 @@ class World : public NetHandler {
 	// The braid: players crossing between blocks this tick, the copies sources
 	// kept until their destination was confirmed, and the --audit's world check
 	// (a confirmed player missing from FDB, or FDB's newest copy not the confirmed one).
-	uint64_t crossings = 0, kept = 0, released = 0, audit_lost = 0, audit_stale = 0;
+	uint64_t crossings = 0, kept = 0, released = 0, audit_lost = 0, audit_stale = 0, audit_split = 0;
 
   private:
 	Udp &udp_;

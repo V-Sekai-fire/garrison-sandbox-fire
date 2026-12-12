@@ -1,0 +1,92 @@
+// A 4x4 grid of cells, coordinates as two bits [hi, lo]. Two players are next
+// to each other when their cells are within one cell on both axes (the view
+// radius, at this scale). Four sub-sims each own a quarter of the cells.
+relation bit(b):
+  conde
+  | b == #'b0
+  | b == #'b1
+
+relation coord(c):
+  fresh (h, l):
+    c == [h, l]
+    bit(h)
+    bit(l)
+
+relation cell(c):
+  fresh (x, y):
+    c == [x, y]
+    coord(x)
+    coord(y)
+
+relation step1(a, b):
+  conde
+  | a == [#'b0, #'b0]
+    b == [#'b0, #'b1]
+  | a == [#'b0, #'b1]
+    b == [#'b1, #'b0]
+  | a == [#'b1, #'b0]
+    b == [#'b1, #'b1]
+
+relation near1(a, b):
+  conde
+  | a == b
+  | step1(a, b)
+  | step1(b, a)
+
+relation step(a, b):
+  conde
+  | step1(a, b)
+  | step1(b, a)
+
+// Adjacent cells: one cell apart on at least one axis, at most one on both.
+relation adj(c, d):
+  conde
+  | fresh (cx, cy, dx, dy):
+      c == [cx, cy]
+      d == [dx, dy]
+      step(cx, dx)
+      near1(cy, dy)
+  | fresh (x, cy, dy):
+      c == [x, cy]
+      d == [x, dy]
+      step(cy, dy)
+
+// Two different owners (vsrel has no disequality: the pairs, spelled out).
+relation two(t):
+  conde
+  | t == [#'b0, #'b0]
+  | t == [#'b0, #'b1]
+  | t == [#'b1, #'b0]
+  | t == [#'b1, #'b1]
+
+relation differ(a, b):
+  conde
+  | fresh (h):
+      a == [h, #'b0]
+      b == [h, #'b1]
+  | fresh (h):
+      a == [h, #'b1]
+      b == [h, #'b0]
+  | fresh (l, m):
+      a == [#'b0, l]
+      b == [#'b1, m]
+      two([#'b0, l])
+      two([#'b1, m])
+  | fresh (l, m):
+      a == [#'b1, l]
+      b == [#'b0, m]
+      two([#'b1, l])
+      two([#'b0, m])
+
+// Morton (Z-order) code [y1, x1, y0, x0]: four equal ranges are the quadrants,
+// owned by the top bits [y1, x1].
+relation owner_morton(c, t):
+  fresh (x1, x0, y1, y0):
+    c == [[x1, x0], [y1, y0]]
+    t == [y1, x1]
+
+// Row-major code [y1, y0, x1, x0] (the server today): four equal ranges are rows.
+relation owner_rows(c, t):
+  fresh (x, y):
+    c == [x, y]
+    t == y

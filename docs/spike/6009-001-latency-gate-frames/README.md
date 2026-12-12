@@ -1,0 +1,37 @@
+# Spike 6009-001: latency-gate-frames
+
+Question (RFD66606-6009, spike 001): when a tick's frames stop depending on its
+FDB commit, does the entry pass the challenge's conformance check on all 8
+seeds, and what do the fault lanes say?
+
+## 001a: send on failure
+
+One flag, no new code: `run.sh` starts the server with `--send-on-failure 1`,
+the existing planted-lane switch. A commit that fails or passes its 40 ms gate
+no longer holds the tick's frames back; the next tick's commit writes the whole
+block again, so it is the next viable entry for that block's state. The tick
+still waits for each colour's commits (at most the gate), so tick timing can
+still suffer; 001b removes that wait if 001a is not enough.
+
+Baseline: main at f373b8d failed seed 6 and seed 8 in PR 29's gate (missed ticks
+5.71%, 133 and 12 late USE).
+
+## Results
+
+001a, run 49014282282 (PR 31): seeds 1-6 and 8 pass, seed 7 fails. The same
+gate on main in PR 30 failed seeds 3, 4 and 7.
+
+Seed 7 failed on tick timing (p99 447 ms), dropped connections (97.56%: all
+200 bots reconnected at once), input latency and 184 late USE. The server's
+worst tick was 1,051 ms and 638 ms early in the run: the tick thread blocked in
+`FdbLayer::read_version`, which waits up to 1 s per colour. The recurring worst
+ticks of 82-86 ms are two colours times the 40 ms commit gate, already past the
+50 ms tick. FDB's warm-up did not settle before the bind deadline on that run.
+
+Lanes: control, gold, planted and release pass; fuzz fails with no server
+report (the startup reset under buggify, fixed in PR 29).
+
+Verdict: sending frames on a failed commit removes the held-back ticks, but the
+tick still waits on FDB, so 001a is not enough. 001b puts one latency gate on
+the whole tick's FDB step (read version and every colour's commits share one
+budget) so no tick can wait past it.

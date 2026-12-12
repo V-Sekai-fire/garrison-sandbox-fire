@@ -855,6 +855,9 @@ void World::run_block(size_t b) {
 // so the commit latency is hidden behind work; frames still go out only after
 // the last commit.
 void World::commit_start() {
+	if (fdb_budget_ms_ > 0)
+		fdb_.deadline_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() +
+		                   (int64_t)fdb_budget_ms_ * 1000000;
 	colour_blocks();
 	BlockTxn &w = txns_[(size_t)blocks_total_];
 	for (uint32_t id : gone_) w.clear_name(id);
@@ -905,6 +908,7 @@ bool World::commit_finish() {
 	BlockTxn &w = txns_[(size_t)blocks_total_];
 	if (!w.empty()) ok &= fdb_.finish(w);
 	commit_ok_ = true;
+	fdb_.deadline_ns = 0;
 	return ok;
 }
 
@@ -1042,7 +1046,11 @@ void World::step() {
 	// did not happen as far as players know: its frames are not sent, every
 	// view goes back to the last tick that was shown, and its reliable events,
 	// broadcasts and chat wait for the next tick, whose absolute rows supersede it.
-	bool shown = commit_finish() || send_on_failure_;
+	// RFD66606-6009 (--frames-wait 0): frames go out whatever the commit did,
+	// and they no longer claim it landed; a block that missed its gate is
+	// written whole by the next tick's commit, the next viable entry.
+	bool shown = commit_finish() || send_on_failure_ || !frames_wait_;
+	bool claims = shown && (frames_wait_ || send_on_failure_); // frames say every block committed
 	fdb_ms += ms_since(tf);
 	if (audit_ && tick % (uint32_t)audit_ == 0) {
 		// The audit, on shown and held-back ticks alike: what FDB holds for each
@@ -1059,7 +1067,7 @@ void World::step() {
 				continue;
 			}
 			audited++;
-			if ((shown || block_ok_[(size_t)b]) && got != last_packed_[(size_t)b]) audit_mismatch++; // frames sent claim every block
+			if ((claims || block_ok_[(size_t)b]) && got != last_packed_[(size_t)b]) audit_mismatch++; // what frames or a commit claim must be in FDB
 			for (size_t o = 0; o + 40 <= got.size(); o += 40) {
 				uint32_t id, st, have;
 				std::memcpy(&id, &got[o], 4), std::memcpy(&st, &got[o + 4], 4);

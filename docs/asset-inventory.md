@@ -9,10 +9,10 @@ sources are `docs/DESIGN.md`, RFD66606-6002 (the codec), 6004 (the theme) and
 How a model becomes what the player sees: the codec (6002) bakes each model
 from vsrel facts into one glTF 2.1 file. Hard parts are solidcraft solids;
 soft parts are Catmull-Clark cages refined by OpenSubdiv. The browser client
-(6006) is top-down 2D and draws only animated Lottie. So each 3D model below
-is baked to its Lottie animations, one for each state: the 3D becomes Lottie
-at bake time, and nothing draws glTF at runtime (operator, 2026-12-12). The
-bake method is open (Open questions).
+(6006) draws the models as real 3D in the browser: each glTF 2 / VRM file with
+its MToon materials and its skeleton, with no bake to 2D (operator,
+2026-12-12). Costs are cut at asset build time: Manifold CSG cuts what can not
+be seen, meshoptimizer builds LOD chains and meshlets (Pipeline technology).
 
 Part kinds:
 
@@ -29,7 +29,7 @@ Part kinds:
 | vsrel codec library | Fixed rules: check the facts, derive the rest, answer the part list | 6002 | Planned | |
 | solidcraft (`interactor-solidcraft-guest`, RV64GC) | Hard parts: CAD solids tessellated to triangles | 6002, 6005 | Planned (guest exposes 4 kinds) | |
 | glTF 2.1 (Khronos draft, not ratified) | Archive and the bake's input: one node a part, triangles for each; every material is MToon | 6002 | Planned | |
-| MToon (`VRMC_materials_mtoon`) | Required for every glTF 2 material (operator, 2026-12-12): lit and shade colours in bands, which the bake draws as flat Lottie fills | operator, 2026-12-12; spike 6011 | Planned (spike 6011 level 1: a colour chart through MToon, lit 0.31 and shade 0.19 dE00) | |
+| MToon (`VRMC_materials_mtoon`) | Required for every glTF 2 material (operator, 2026-12-12): lit and shade colours in bands, drawn by the client's MToon shader | operator, 2026-12-12; spike 6011 | Planned (spike 6011 level 1: a colour chart through MToon, lit 0.31 and shade 0.19 dE00) | |
 | OpenSubdiv v3.8.0 (CPU `Far`, `Bfr`) | Refines soft-part Catmull-Clark cages at bake time; interpolates skin weights | 6002, 6005 | Planned | |
 | Lottie | Vector materials and the ability sigil badge | 6001, 6002 | Planned | |
 | basis_universal (KTX2) | Every raster texture | 6002 | Planned | |
@@ -41,19 +41,21 @@ Part kinds:
 | Technology | Role | Source | State | Validated |
 | --- | --- | --- | --- | --- |
 | hidama-logic-language (vsrel/vsirel, KanrenSlang) | Relational logic guest: the codec library (6002); a resident vsirel host over FDB | 6002, 6005, spike 6010 | Upstream (host not written) | ✅ |
-| Animated Lottie art | Every piece of 2D art: units, vehicles, the Remnant, buildings, POI, sigils, HUD | 6006 | Planned | |
-| ThorVG webcanvas (MIT, WebAssembly) | Draws the Lottie art; a frame cache blits each (animation, frame) once drawn | 6006 | Planned (hidama-logic-language's diagrams page uses it) | |
+| Animated Lottie art | The flat art only: sigils, HUD, effects (units, vehicles and buildings are 3D) | 6006 | Planned | |
+| ThorVG webcanvas (MIT, WebAssembly) | Draws the flat Lottie art (sigils, HUD, effects) | 6006 | Planned (hidama-logic-language's diagrams page uses it) | |
 | vsrel runtime in the page (Lean, slangc C++, Emscripten) | Picks each unit's animation and frame from its state and the tick | 6006 | Planned | |
 | Emscripten | Builds the vsrel runtime to WebAssembly in `build.sh` | 6006 | Planned | |
-| Vehicle Lottie animations | Client-side bank, climb and glide for flight, chosen from the 2D heading | 6003, 6004, 6006 | Planned (`todo.md`: restore flight sim) | |
-| 3D to Lottie bake | Each glTF model drawn from the top-down camera, with its MToon materials, into its Lottie animations, one for each state; the only way 3D reaches the player | operator, 2026-12-12 | Planned | |
+| Vehicle flight animation | Client-side bank, climb and glide of the 3D vehicle, chosen from the 2D heading | 6003, 6004, 6006 | Planned (`todo.md`: restore flight sim) | |
+| Real 3D client (WebGL2; the renderer is open) | Draws each glTF 2 / VRM model at runtime with its MToon materials and skeleton; nothing is baked to 2D | operator, 2026-12-12 | Planned | |
+| Manifold CSG (manifold3d) | Build time: intersect decides what can be seen (a body inside its clothes, a part inside a part), subtract cuts it away | operator, 2026-12-12 | Planned | |
+| meshoptimizer LOD | Build time: a simplified LOD chain for each mesh (`meshopt_simplify`, as Godot's import generates LODs); the client picks a LOD by screen-space error | operator, 2026-12-12 | Planned | |
+| meshoptimizer meshlets | Build time: small clusters of triangles for per-cluster culling and cluster LOD; WebGL2 culls clusters on the CPU, WebGPU could on the GPU | operator, 2026-12-12 | Planned | |
 
 ## Pipeline decisions to settle
 
 - [ ] glTF 2.1 is a draft; it can change before the 2026-12-26 deadline.
-- [x] The codec (6002) bakes glTF 2.1 meshes and the browser client draws
-  animated Lottie: the 3D is baked to Lottie at bake time, and nothing draws
-  the glTF at runtime (operator, 2026-12-12).
+- [x] How the codec's glTF reaches the player: the browser client draws it as
+  real 3D; nothing is baked to 2D (operator, 2026-12-12).
 - [ ] WebXR: decide whether the browser client needs a headset mode.
 
 ## The locked minimum has no 3D art
@@ -219,11 +221,13 @@ that needs it is current.
 
 ## Open questions
 
-- [x] Whether the glTF reaches the client: no; each model is baked to Lottie
-  (operator, 2026-12-12).
-- [ ] The bake method: project each frame's triangles into flat vector paths
-  (exact, small for low-poly parts), or render and trace (vtracer).
-- [ ] How many headings each animation has, for example 8.
+- [x] Whether the glTF reaches the client: yes, as real 3D (operator,
+  2026-12-12).
+- [ ] The renderer: our own WebGL2 (glTF loader, skinning, MToon shader, LOD
+  and meshlet culling) or three.js with three-vrm (recorded as not used on
+  2026-12-11).
+- [x] How many headings each animation has: none to choose; real 3D draws
+  any heading.
 - [ ] Whether a TRAIN level or tier changes the model or only its badge.
 - [ ] Whether Count and Countess are one body set by facts or two.
 - [ ] How the Remnant looks different from a player: palette, model or both.

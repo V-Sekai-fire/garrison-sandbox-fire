@@ -12,6 +12,7 @@
 //   --no-retry 1  never retry a failed commit
 //   --commit-timeout-ms T  a tick's transaction must land within T ms (default 40; 0 = none)
 //   --send-on-failure 1  planted lane: send a tick's frames even if its commit failed
+//   --plant-dup 1  planted lane: each block's first player written twice at one tick, one byte apart (audit split)
 //   --plant-split N  planted defect (tools/gold): 1 in N player pairs never see each other
 //   --fdb-budget-ms N  RFD66606-6009: ms a tick may block on FDB in all (CPU work not counted)
 //   --frames-wait 0  RFD66606-6009: send frames without waiting for or claiming the commit
@@ -105,6 +106,7 @@ int main(int argc, char **argv) {
 	fdb.no_retry = atoi(arg(argc, argv, "--no-retry", "0")) != 0;
 	fdb.commit_timeout_ms = atoi(arg(argc, argv, "--commit-timeout-ms", "40"));
 	w.send_on_failure_ = atoi(arg(argc, argv, "--send-on-failure", "0")) != 0;
+	w.plant_dup_ = atoi(arg(argc, argv, "--plant-dup", "0")) != 0;
 	w.plant_split_ = (uint32_t)atoi(arg(argc, argv, "--plant-split", "0")); // tools/gold planted defect
 	w.frames_wait_ = atoi(arg(argc, argv, "--frames-wait", "1")) != 0;
 	w.fdb_budget_ms_ = atoi(arg(argc, argv, "--fdb-budget-ms", "0"));
@@ -132,12 +134,12 @@ int main(int argc, char **argv) {
 			double secs = (double)(now - last_report) / 1e9, n = (double)std::max<uint64_t>(ticks, 1);
 			fprintf(stderr,
 			        "tick %u | online %zu | avg sim %.2fms fdb %.2fms fanout %.2fms | worst %.2fms | late %llu | out %.1f MB/s "
-			        "| fdb commits %llu failed %llu rows %llu colour-conflicts %llu retries %llu gave-up %llu timeouts %llu injected %llu audit %llu/%llu bad unread %llu lost %llu stale %llu skipped %llu crossings %llu kept %llu released %llu | blocks %d colours %d | conns +%llu -%llu slow-kicks %llu tx-drops %llu\n",
+			        "| fdb commits %llu failed %llu rows %llu colour-conflicts %llu retries %llu gave-up %llu timeouts %llu injected %llu audit %llu/%llu bad unread %llu lost %llu stale %llu split %llu skipped %llu crossings %llu kept %llu released %llu | blocks %d colours %d | conns +%llu -%llu slow-kicks %llu tx-drops %llu\n",
 			        w.tick, w.online, w.sim_ms / n, w.fdb_ms / n, w.fan_ms / n, worst, (unsigned long long)late,
 			        (double)w.bytes / secs / 1e6, (unsigned long long)fdb.commits.load(), (unsigned long long)fdb.failures.load(),
 			        (unsigned long long)fdb.rows.load(), (unsigned long long)fdb.colour_conflicts.load(), (unsigned long long)fdb.retries.load(),
 			        (unsigned long long)fdb.gave_up.load(), (unsigned long long)fdb.timeouts.load(), (unsigned long long)fdb.injected.load(), (unsigned long long)w.audit_mismatch,
-			        (unsigned long long)w.audited, (unsigned long long)w.audit_unread, (unsigned long long)w.audit_lost, (unsigned long long)w.audit_stale, (unsigned long long)w.skipped_ticks, (unsigned long long)w.crossings, (unsigned long long)w.kept, (unsigned long long)w.released, w.blocks_used, w.colours,
+			        (unsigned long long)w.audited, (unsigned long long)w.audit_unread, (unsigned long long)w.audit_lost, (unsigned long long)w.audit_stale, (unsigned long long)w.audit_split, (unsigned long long)w.skipped_ticks, (unsigned long long)w.crossings, (unsigned long long)w.kept, (unsigned long long)w.released, w.blocks_used, w.colours,
 			        (unsigned long long)udp.stats.accepted.load(), (unsigned long long)udp.stats.closed.load(),
 			        (unsigned long long)udp.stats.slow_kicks.load(), (unsigned long long)udp.stats.tx_drops.load());
 			w.sim_ms = w.fdb_ms = w.fan_ms = 0;

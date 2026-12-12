@@ -39,6 +39,7 @@ struct Session {
 	bool kill = false;
 	std::deque<RelOut> out;
 	uint32_t next_seq = 1, recv_next = 1;
+	uint32_t snap_tick = 0; // the last tick whose snapshot (its unreliable part) went out
 	size_t out_bytes = 0;
 	std::map<uint32_t, Buf> ooo;
 };
@@ -74,8 +75,11 @@ class Udp {
 	// One tick's send to one session: queue events, broadcast chunks and rel
 	// frames on the reliable lane, then pack resends + unrel into datagrams.
 	// Safe from several threads at once for different sessions, each with its own Tx.
+	// snapshot false: the tick missed its deadline, so its unreliable part is
+	// dropped (the next tick replaces it) and its reliable frames go in a
+	// datagram that names the last tick sent in full (PROTOCOL.md, seg/nseg).
 	uint64_t send_tick(Tx &tx, Session *s, const Buf &events, const std::vector<Shared> &bcast, const Buf &rel,
-	                   const Buf &unrel, uint32_t tick);
+	                   const Buf &unrel, uint32_t tick, bool snapshot = true);
 	void flush(Tx &tx);
 	void tick_flush(); // per-tick rate counters
 	void sweep(NetHandler &h); // idle timeouts and killed sessions

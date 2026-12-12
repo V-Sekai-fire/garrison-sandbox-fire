@@ -69,6 +69,10 @@ class World : public NetHandler {
 	size_t online = 0;
 	double sim_ms = 0, fdb_ms = 0, fan_ms = 0;
 	uint64_t bytes = 0;
+	// Set by the loop before step(): this tick starts a whole tick behind its
+	// deadline, so its snapshot is dropped (the next tick's replaces it).
+	bool late_ = false;
+	uint64_t dropped_snapshots = 0;
 	int colours = 1, blocks_used = 0;
 	int audit_ = 0; // read the blocks back every audit_ ticks (0 = off)
 	uint64_t audited = 0, audit_mismatch = 0, audit_unread = 0, skipped_ticks = 0;
@@ -151,7 +155,8 @@ class World : public NetHandler {
 	} zone_frenzy_[2];
 	std::vector<uint32_t> server_best_;
 	std::vector<std::string> chats_;
-	Buf bcast_, last_world_;
+	Buf bcast_, last_world_; // last_world_: the newest S_WORLD frame
+	uint32_t world_left_ = 0; // shown ticks left to send it on the unreliable lane
 	bool world_dirty_ = true;
 
 	void add_player(Session *s, const std::string &name);

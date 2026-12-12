@@ -424,7 +424,7 @@ Buf Udp::take_buf(Tx &tx) {
 }
 
 uint64_t Udp::send_tick(Tx &tx, Session *s, const Buf &events, const std::vector<Shared> &bcast, const Buf &rel,
-                        const Buf &unrel, uint32_t tick) {
+                        const Buf &unrel, uint32_t tick, bool snapshot) {
 	if (tx.queues.size() < socks_.size()) tx.queues.resize(socks_.size());
 	auto add = [&](RelOut &&m) {
 		s->out_bytes += m.bytes().size();
@@ -441,13 +441,16 @@ uint64_t Udp::send_tick(Tx &tx, Session *s, const Buf &events, const std::vector
 		return 0;
 	}
 	Buf buf = take_buf(tx);
-	Packer pk(buf, s->id, s->recv_next, tick, s->next_seq);
+	Packer pk(buf, s->id, s->recv_next, snapshot ? tick : s->snap_tick, s->next_seq);
 	for (auto &m : s->out) {
 		if (m.sent_tick != NEVER && tick - m.sent_tick < RESEND_TICKS) continue;
 		pk.rel(m.seq, m.bytes());
 		m.sent_tick = tick;
 	}
-	pk.unrel(unrel);
+	if (snapshot) {
+		pk.unrel(unrel);
+		s->snap_tick = tick;
+	}
 	size_t segs = pk.finish();
 	uint64_t total = buf.size();
 	if (segs <= MAX_SEGS) {

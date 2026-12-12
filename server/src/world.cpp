@@ -9,7 +9,7 @@
 
 constexpr uint32_t TICK_HZ = 20;
 constexpr float AOI = 150.0f, AOI_KEEP = 155.0f, NEAR = 50.0f, CELL = 25.0f;
-constexpr uint32_t FAR_EVERY = 4;
+constexpr uint32_t FAR_EVERY = 4, WORLD_REPEAT = 4;
 constexpr size_t GRID = 400, STOCK_GRID = 100, DENSITY = 32, LEAVE_UDP_IDS = 300, BOBBERS_MAX = 200;
 constexpr double STOCK_CELL = 100.0;
 constexpr uint32_t NONE = UINT32_MAX;
@@ -635,7 +635,6 @@ void World::simulate() {
 		for (float &s : stock_)
 			if (s < 1.0f) s = std::min(s + (float)rules::STOCK_REGROW_PER_S, 1.0f);
 	if (world_dirty_ || tick % g.world.density_every_ticks == 0) {
-		world_dirty_ = false;
 		uint8_t dens[DENSITY * DENSITY] = {};
 		float cs = coast::WORLD / (float)DENSITY;
 		for (size_t s = 0; s < alive_.size(); s++) {
@@ -644,8 +643,15 @@ void World::simulate() {
 			uint8_t &d = dens[cy * DENSITY + cx];
 			if (d < 255) d++;
 		}
-		size_t a = begin(bcast_, op::S_WORLD);
-		put(bcast_, tick);
+		// S_WORLD is full state (the next one replaces it), so it rides the
+		// unreliable lane: a copy that misses its tick is better lost than
+		// resent late. A change repeats it WORLD_REPEAT shown ticks, so one
+		// lost datagram costs a tick, not density_every_ticks.
+		bool changed = world_dirty_;
+		world_dirty_ = false;
+		last_world_.clear();
+		size_t a = begin(last_world_, op::S_WORLD);
+		put(last_world_, tick);
 		struct Fr {
 			uint8_t z;
 			float x, y, r;
@@ -658,11 +664,11 @@ void World::simulate() {
 			if (zone_frenzy_[z].active)
 				fr.push_back({(uint8_t)(z + 1), zone_frenzy_[z].x, zone_frenzy_[z].y, (float)g.world.zone_frenzy_radius,
 				              zone_frenzy_[z].end});
-		bcast_.push_back((uint8_t)fr.size());
-		for (auto &f : fr) bcast_.push_back(f.z), put(bcast_, f.x), put(bcast_, f.y), put(bcast_, f.r), put(bcast_, f.e);
-		bcast_.insert(bcast_.end(), dens, dens + sizeof dens);
-		end(bcast_, a);
-		last_world_.assign(bcast_.begin() + (ptrdiff_t)a, bcast_.end());
+		last_world_.push_back((uint8_t)fr.size());
+		for (auto &f : fr) last_world_.push_back(f.z), put(last_world_, f.x), put(last_world_, f.y), put(last_world_, f.r), put(last_world_, f.e);
+		last_world_.insert(last_world_.end(), dens, dens + sizeof dens);
+		end(last_world_, a);
+		world_left_ = changed ? WORLD_REPEAT : std::max<uint32_t>(world_left_, 1);
 	}
 }
 
@@ -927,12 +933,14 @@ void World::send_views() {
 		for (size_t k = lo; k < hi; k++) {
 			size_t v = live_[k];
 			View &view = views_[v];
-			sc.bytes += udp_.send_tick(sc.tx, players_[v]->sess, view.events, bchunks, view.out, view.unrel, tick);
+			sc.bytes += udp_.send_tick(sc.tx, players_[v]->sess, view.events, bchunks, view.out, view.unrel, tick, !late_);
 			view.events.clear(), view.out.clear(), view.unrel.clear();
 		}
 		udp_.flush(sc.tx);
 	});
 	for (auto &sc : scratch_) bytes += sc.bytes, sc.bytes = 0;
+	if (late_) dropped_snapshots++;
+	else if (world_left_ > 0) world_left_--; // a repeat counts only when its snapshot went out
 }
 
 static void patch_count(Buf &out, size_t at, uint16_t n) { std::memcpy(&out[at + 7], &n, 2); }
@@ -1021,6 +1029,7 @@ void World::build_view(size_t v, Scratch &sc) {
 		put(out, ids_[q]), put_str(out, chats_[chat_idx_[q]]);
 		end(out, a);
 	}
+	if (world_left_ > 0) st.insert(st.end(), last_world_.begin(), last_world_.end());
 	size_t a = begin(st, op::S_TICK_END);
 	put(st, tick), put(st, move_seq_[v]), put(st, vx), put(st, vy), st.push_back(states_[v]), st.push_back(layers_[v]);
 	end(st, a);

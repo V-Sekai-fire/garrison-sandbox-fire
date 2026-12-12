@@ -112,6 +112,7 @@ int main(int argc, char **argv) {
 	for (;;) {
 		udp.poll_until(next, w);
 		int64_t t0 = Udp::now_ns();
+		w.late_ = t0 - next >= TICK; // a whole tick behind: its snapshot is better lost than late
 		w.step();
 		double took = (double)(Udp::now_ns() - t0) / 1e6;
 		worst = std::max(worst, took);
@@ -125,9 +126,9 @@ int main(int argc, char **argv) {
 		if (now - last_report >= 5'000'000'000LL) {
 			double secs = (double)(now - last_report) / 1e9, n = (double)std::max<uint64_t>(ticks, 1);
 			fprintf(stderr,
-			        "tick %u | online %zu | avg sim %.2fms fdb %.2fms fanout %.2fms | worst %.2fms | late %llu | out %.1f MB/s "
+			        "tick %u | online %zu | avg sim %.2fms fdb %.2fms fanout %.2fms | worst %.2fms | late %llu dropped-snapshots %llu | out %.1f MB/s "
 			        "| fdb commits %llu failed %llu rows %llu colour-conflicts %llu retries %llu gave-up %llu injected %llu audit %llu/%llu bad unread %llu lost %llu stale %llu skipped %llu crossings %llu kept %llu released %llu | blocks %d colours %d | conns +%llu -%llu slow-kicks %llu tx-drops %llu\n",
-			        w.tick, w.online, w.sim_ms / n, w.fdb_ms / n, w.fan_ms / n, worst, (unsigned long long)late,
+			        w.tick, w.online, w.sim_ms / n, w.fdb_ms / n, w.fan_ms / n, worst, (unsigned long long)late, (unsigned long long)w.dropped_snapshots,
 			        (double)w.bytes / secs / 1e6, (unsigned long long)fdb.commits.load(), (unsigned long long)fdb.failures.load(),
 			        (unsigned long long)fdb.rows.load(), (unsigned long long)fdb.colour_conflicts.load(), (unsigned long long)fdb.retries.load(),
 			        (unsigned long long)fdb.gave_up.load(), (unsigned long long)fdb.injected.load(), (unsigned long long)w.audit_mismatch,

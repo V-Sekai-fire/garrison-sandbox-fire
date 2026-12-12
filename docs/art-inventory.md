@@ -1,0 +1,104 @@
+# 3D art inventory
+
+Every piece of art the game in `docs/DESIGN.md` needs, on 2026-12-11. The
+sources are `docs/DESIGN.md`, RFD66606-6002 (the codec), 6004 (the theme) and
+6006 (the client). The technology each piece uses is in
+[`tech-inventory.md`](tech-inventory.md).
+
+How a model becomes what the player sees: the codec (6002) bakes each model
+from vsrel facts into one glTF 2.1 file. Hard parts are solidcraft solids;
+soft parts are Catmull-Clark cages refined by OpenSubdiv. The browser client
+(6006) is top-down 2D and draws only animated Lottie. So each 3D model below
+needs its Lottie animations too, one for each state. How a glTF model
+becomes Lottie frames is not decided (Open questions).
+
+Part kinds:
+
+- **Hard**: an exact solid from the solidcraft guest, bound to one bone.
+- **Soft**: a cage refined by OpenSubdiv, skinned so it bends.
+- **Lottie**: vector art with no 3D model (materials, badges, HUD, effects).
+- **Basis**: raster, compressed with basis_universal (KTX2).
+
+## The locked minimum has no 3D art
+
+Tidepool's client in `web/` draws its fish and boats as flat vector shapes on
+a canvas (`web/app.js`, `web/fish.js`). This is the art of the locked minimum
+(`tech-inventory.md`, Gall's law), and it stays until a step replaces it.
+
+Art joins the same way as code: one asset at a time, with the step that needs
+it. A first version of an asset is a flat Lottie placeholder, so a feature can
+land before the codec exists. The codec then replaces one placeholder at a
+time, and the check must pass after each change.
+
+## Characters
+
+| Asset | Used for | Parts | Variants | States | Validated |
+| --- | --- | --- | --- | --- | --- |
+| The Countess (or Count) | The player | Soft: body, face, hair; hard: armour, props; Lottie: sigil badge | Countess or Count; 5 roles (the role changes the body); 10 abilities (the badge) | idle, walk, use, ride (aboard a vehicle) | |
+| Folk | The garrison's people, mustered at a Port, rallied by COMMAND | Soft: body; hard: tools | TRAIN level (folk grow stronger) | idle, walk, use (cleanse, hold) | |
+| The Remnant | The rival AI Countess on the seeded jump route | As the Countess, from the same codec | One: fixed role and fixed ability | idle, walk, use (press), ride | |
+| Remnant folk | Her army: they march to the advance cell and press | As folk | One | idle, walk, use (press) | |
+
+## Vehicles
+
+A vehicle is a unit forged at a Port by TRAIN. Riding is derived: the rider is
+drawn at the vehicle's cell. Bank, climb and glide are the vehicle's Lottie
+animation, chosen from the 2D heading.
+
+| Asset | Used for | Parts | Variants | States | Validated |
+| --- | --- | --- | --- | --- | --- |
+| Glider | A cheap one-cell hop | Hard: frame; soft: sail | TRAIN tier | idle, fly, bank, glide | |
+| Sky-ship | Carries the crew | Hard: hull, mast; soft: sails | TRAIN tier | idle, fly, bank, climb, glide | |
+| Dragon (level 2) | The fast flyer for the long arcs | Soft: hide, wings (skinned); hard: saddle | TRAIN tier; the player's or the Remnant's | idle, fly, bank, climb, glide | |
+
+## Places
+
+| Asset | Used for | Parts | Variants | States | Validated |
+| --- | --- | --- | --- | --- | --- |
+| The fortress | Home: fixed, never jumps; where the Circle rests | Hard: walls, towers, gate | One a Circle | idle | |
+| The Port | Expansion: forged at an advance cell by SCULPT and USE | Hard: stones; Lottie: the glow material | Several around one home | forging, idle, stoked (Ember), pressed | |
+| Shrine | POI: a free Muster every N ticks while held | Hard | One | held, neglected, pressed | |
+| Forge | POI: +1 Resource a held tick | Hard | One | held, neglected, pressed | |
+| Mill | POI: +1 TRAIN level every N ticks | Hard | One | held, neglected, pressed | |
+| Well | POI: a free SCULPT while held | Hard | One | held, neglected, pressed | |
+| Tower | POI: the Remnant advances slower in a radius | Hard | One | held, neglected, pressed | |
+
+## Ground
+
+| Asset | Used for | Parts | Variants | States | Validated |
+| --- | --- | --- | --- | --- | --- |
+| Terrain tiles | The 10,000 x 10,000 world | Basis: raster tiles | 4 strata: Shore, Hollow, Canopy, Vault | as sculpted | |
+| Sculpted ground | SCULPT: raise a ridge, dig a ditch, build a Port | Basis: tile edges | Raised, lowered | as sculpted | |
+
+## Not 3D (Lottie only)
+
+| Asset | Used for | Variants | Validated |
+| --- | --- | --- | --- |
+| Ability sigils | The permanent ability's badge | 10: Haul, Lard, Drum, Standard, Edge, Vigor, Shape, Veil, Mason, Grain | |
+| USE outcomes | Forge a Port, muster, stoke, cleanse, shape, forge a dragon | Re-themed by role (5) | |
+| The Remnant's route | The seeded jump route and its advance cell | One | |
+| HUD | Role, ability, Resource, held POI | One | |
+
+## Counts
+
+- 3D models: 14. These are the Countess, folk, the Remnant, Remnant folk, the
+  glider, the sky-ship, the dragon, the fortress, the Port and the 5 POI.
+- Variants of the models: 2 forms and 5 roles for the Countess, TRAIN levels
+  for folk, and TRAIN tiers for each vehicle.
+- Lottie-only art: 10 sigils, the USE outcomes (role-themed), the route and
+  the HUD.
+- Animations: one Lottie for each state of each model, times the number of
+  headings. The number of headings is not decided.
+
+## Open questions
+
+- [ ] How a glTF 2.1 model becomes Lottie frames (the codec bakes meshes; the
+  client draws Lottie). This conflict is also listed in `tech-inventory.md`.
+- [ ] How many headings each animation has, for example 8.
+- [ ] Whether a TRAIN level or tier changes the model or only its badge.
+- [ ] Whether Count and Countess are one body set by facts or two.
+- [ ] How the Remnant looks different from a player: palette, model or both.
+- [ ] Spike 6011 (PR #8) remakes a garment in SolidCraft. It is the first test
+  of the hard and soft parts path, for example for the Countess's dress.
+
+Not measured: everything in this file. No asset above exists yet.

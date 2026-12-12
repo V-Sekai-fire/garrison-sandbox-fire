@@ -35,6 +35,9 @@ when nothing has checked it.
 
 Removed items and open work are task lists under [Work](#work).
 
+The art the game needs, model by model, is in
+[`art-inventory.md`](art-inventory.md).
+
 Zones of control (AGENTS.md): Garrison controls `web/` and the server. The bots
 and the challenge's harness are the challenge's. In the two zones Rust and Node
 are blocklisted, except for baking.

@@ -102,6 +102,7 @@ Plain UDP, the frozen-core wire: the only transport into the server.
 | solidcraft (`interactor-solidcraft-guest`, RV64GC) | Hard parts: exact solids and their triangles | 6002, 6005 | Planned (guest exposes 4 kinds) | |
 | glTF 2.1 (Khronos draft, not ratified) | Archive and shipped asset: one node a part, triangles for each | 6002 | Planned | |
 | `KHR_brep` (proposal, KhronosGroup/glTF#2763) | Exact solids of hard parts beside their triangles | 6002 | Planned | |
+| `tools/brep` (GDScript, Godot editor) | Bake tool: FBX or a Godot scene to glTF 2.1 with `KHR_brep` (NURBS companions), and an independent checker | `tools/brep/README.md` | Bake tool (not in `build.sh`) | ✅ |
 | OpenSubdiv v3.8.0 (CPU `Far`, `Bfr`) | Refines soft-part Catmull-Clark cages at bake time; interpolates skin weights | 6002, 6005 | Planned | |
 | Lottie | Vector materials and the ability sigil badge | 6001, 6002 | Planned | |
 | basis_universal (KTX2) | Every raster texture | 6002 | Planned | |
@@ -113,6 +114,7 @@ Plain UDP, the frozen-core wire: the only transport into the server.
 | Technology | Role | Source | State | Validated |
 | --- | --- | --- | --- | --- |
 | Plain JS canvas client (`web/`) | Tidepool's browser client | `web/` | In the tree | |
+| Godot (desktop) and Godot's web export (Compatibility renderer, WebGL2) | The game client: draws the glTF 2.1 assets, not three.js or three-vrm | operator, 2026-12-11 | Planned | |
 | `crates/bridge` (WebSocket `/ws` to UDP), hosted by the challenge | The challenge's browser path: serves `web/`, proxies WebSocket frames to the FDB layer's UDP | 6006, challenge README | In the tree (Tidepool) | |
 | Animated Lottie art | Every piece of 2D art: units, vehicles, the Remnant, buildings, POI, sigils, HUD | 6006 | Planned | |
 | ThorVG webcanvas (MIT, WebAssembly) | Draws the Lottie art; a frame cache blits each (animation, frame) once drawn | 6006 | Planned (hidama-logic-language's diagrams page uses it) | |
@@ -175,7 +177,9 @@ Archived until further notice; kept so their parts can be salvaged.
   `CHANGELOG.md`).
 - [ ] glTF 2.1 is a draft and `KHR_brep` a proposal; both can change before
   the 2026-12-26 deadline.
-- [ ] The codec (6002) bakes glTF 2.1 meshes and the browser client draws
-  animated Lottie: decide how a character's facts become its Lottie art, and
-  what, if anything, draws the glTF.
+- [x] What draws the glTF: Godot, on the desktop and on the web through its
+  WebGL2 export (operator, 2026-12-11). three.js and three-vrm are not used.
+- [ ] The Lottie client rows (ThorVG webcanvas, vsrel in the page, Emscripten)
+  and 6006 still describe a plain JS client: settle them against the Godot
+  client.
 - [ ] WebXR: decide whether the browser client needs a headset mode.

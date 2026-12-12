@@ -12,7 +12,7 @@
 //   --no-retry 1  never retry a failed commit
 //   --commit-timeout-ms T  a tick's transaction must land within T ms (default 40; 0 = none)
 //   --send-on-failure 1  planted lane: send a tick's frames even if its commit failed
-//   --fdb-budget-ms N  spike 6009-001b: one latency gate for a tick's whole FDB step
+//   --fdb-budget-ms N  RFD66606-6009: ms a tick may block on FDB in all (CPU work not counted)
 //   --frames-wait 0  RFD66606-6009: send frames without waiting for or claiming the commit
 //   --early-release 1  planted lane: a block drops a crossing player before its destination is confirmed
 //   --buggify P   FDB client buggify at P percent (correctness runs only)

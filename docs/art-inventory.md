@@ -79,6 +79,42 @@ animation, chosen from the 2D heading.
 | The Remnant's route | The seeded jump route and its advance cell | One | |
 | HUD | Role, ability, Resource, held POI | One | |
 
+## Sources: Minions Art's free asset packs
+
+Minions Art (Joyce, <https://www.patreon.com/minionsart>) publishes low-poly
+asset packs for free. Her Patreon About text, read on 2026-12-11, says:
+
+> The Tutorials are under Creative Commons - Attribution 4.0 International.
+> Astro Kat related content is not under this license. You can use the
+> Patron-only Tutorial Files in your games and projects, all I ask is that you
+> do not re-sell these files.
+
+Her tutorial index (<https://minionsart.github.io/tutorials/>, type
+`asset-pack`) lists the free packs among the tutorials. No pack's zip has a
+licence file. The Food pack was checked.
+
+| Pack | Date | Contents | Could supply | Link |
+| --- | --- | --- | --- | --- |
+| Dungeon Asset Pack (modular) | 2024-06 | Modular dungeon pieces | Fortress walls, Port stones, the Vault stratum | <https://www.patreon.com/posts/106367673> |
+| RPG Themed Asset Pack | 2022-04 | 31 RPG props | Folk tools, the Countess's props, the Forge | <https://www.patreon.com/posts/65777619> |
+| Halloween Asset Pack | 2021-10 | Skulls, gravestones, candles, weapons, lanterns, spellbook | The Remnant and her folk, the Shrine | <https://www.patreon.com/posts/57933348> |
+| Free Asset Pack - Halloween 2 | 2023-10 | More low-poly Halloween models | The Remnant and her folk | <https://www.patreon.com/posts/91590914> |
+| Free Nature Assets | 2019-09 | A handful of low-poly nature models | Shore and Canopy dressing | <https://www.patreon.com/posts/29930637> |
+| Free Asset Pack - Fall Nature | 2026-09 | 40+ trees, pinecones, mushrooms, leaves, pumpkins | Canopy and Hollow dressing | <https://www.patreon.com/minionsart/posts/168285387> |
+| Free Asset Pack - Food Themed Items | 2026-04 | 35+ food items and cutlery | The Mill, Resource icons | <https://www.patreon.com/posts/157185551> |
+| Potions/Poisons Asset Pack | 2021-06 | 10 free potions | Magic role props, USE outcomes | <https://www.patreon.com/posts/52073394> |
+| Free models from B-day Stream | 2020-05 | 29 small low-poly models | Props | <https://www.patreon.com/posts/36587566> |
+| Fish (free models pack) | 2017-12 | Fish from components | Tidepool's fish (the locked minimum) | <https://www.patreon.com/posts/15886388> |
+
+Rules for using them:
+
+- Credit "Minions Art" with a link for every pack used. CC BY 4.0 requires
+  it, and it costs nothing under the Patron-only terms.
+- Commit no pack files to this repository. A bake step downloads a pack and
+  makes our assets from it.
+- Use nothing related to Astro Kat. That includes the "Astro Kat: Character
+  Design" free models.
+
 ## Counts
 
 - 3D models: 14. These are the Countess, folk, the Remnant, Remnant folk, the
@@ -98,6 +134,12 @@ animation, chosen from the 2D heading.
 - [ ] Whether a TRAIN level or tier changes the model or only its badge.
 - [ ] Whether Count and Countess are one body set by facts or two.
 - [ ] How the Remnant looks different from a player: palette, model or both.
+- [ ] Confirm with Minions Art that the free asset packs are "Tutorials"
+  under CC BY 4.0. If they are not, the Patron-only terms apply: use them in
+  the game, never re-sell them.
+- [ ] The packs are FBX meshes, and the codec (6002) makes parts from vsrel
+  facts. Decide whether a pack mesh is a reference to remake (as spike 6011
+  does), or a third part kind beside hard and soft.
 - [ ] Spike 6011 (PR #8) remakes a garment in SolidCraft. It is the first test
   of the hard and soft parts path, for example for the Countess's dress.
 

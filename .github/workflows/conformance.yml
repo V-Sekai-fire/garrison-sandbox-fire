@@ -59,6 +59,8 @@ jobs:
 
   gate:
     needs: tide-bot
+    # a manual run is a probe or a ramp; the gates run on pull requests and main
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
@@ -144,6 +146,7 @@ jobs:
   # release are planted defects the audit must catch; fuzz explores.
   lanes:
     needs: tide-bot
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

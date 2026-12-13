@@ -130,15 +130,44 @@ brackets:
 | 19 | PPS allowance | measurement | - | decides the ceiling |
 | 5 | batches of 64-128, `UDP_SEGMENT` on the socket | kernel send 24.6% | 24% | 0.5 (0-1) |
 | 13 | sender threads | wall time | - | 0 CPU; the kernel send leaves the critical path |
-| | **the critical path** | 100% | **about 58%** | **1.7x (1.5-2.0x)** |
+| | **the critical path** | 100% | **about 61%** | **1.6x (1.5-1.9x)** |
 
-What this says: the critical path gives about 1.7x of CPU, not 5x. The floor is
+What this says: the critical path gives about 1.6x of CPU, not 5x. The floor is
 what no row touches: GA's kernel send (about 24%), receive (6.6%), FDB (6.5%),
 grid (2.3%), about 39% together. Even with the AOI walk, emit, packing and
 spinning at zero, GA's CPU per player-tick falls at most 2.5x. 5x needs a new
 idea for the kernel send and receive (one datagram a player a tick is the rules'
 minimum), or counting wall time instead of CPU, where #13 moves the kernel send
 off the tick's critical path.
+
+## Fixed point
+
+Iterate: apply the path, re-rank GA's buckets, pull in what the rule picks next
+(a leader's technique first; an off-path row comes back when a profile shows
+its bucket on top), until nothing more is picked. Shares are of today's CPU:
+
+| Round | Applied | GA's CPU | Gain | Top buckets after |
+| --: | --- | --: | --: | --- |
+| 0 | today | 100% | 1.00x | kernel send 25%, AOI walk 24%, spin 13%, emit 12% |
+| 1 | the path: #12, #1 with #8 and #10, #2, #3, #5 | 61.3% | 1.63x | kernel send 39%, AOI walk 11%, receive 11%, FDB 11% |
+| 2 | kernel send on top, no leader cuts it: off-path #4 connected sockets, #7 no checksum | 58.3% | 1.72x | kernel send 36%, AOI walk 12%, receive 11%, FDB 11% |
+| 3 | receive paced on its own threads (DB, GT; HC measured a reader thread slower, so judge it), FDB writing only changed rows (plan level 6) | 53.2% | 1.88x | kernel send 39%, AOI walk 13%, emit 11%, send_tick 9% |
+| 4 | nothing: the top bucket is the kernel send, at one datagram a player a tick (the rules' minimum), and no row cuts it further | 53.2% | 1.88x | unchanged |
+
+The path is at a fixed point after round 3: **about 1.9x of GA's CPU (1.6-2.2x),
+and 5x is not reachable on CPU.** What is left is the floor every leader also
+pays: HC's `sendmmsg` costs 93-110 CPU-ms a tick whatever the build, and the
+AOI walk at round 3 is at HC's measured level.
+
+On the tick's wall time the fixed point is further: #13 moves the kernel send
+(21% of today's CPU at round 3) to sender threads off the tick's critical path,
+leaving about 32% of today's work on it: **about 3x**. Past that, the wire
+binds (HC: 16.67 Gbit/s, 1.78 M datagrams a second at 21,500 players), which
+row #19 measures.
+
+So the path changes when either: a profile after round 1 ranks the buckets
+differently from this model (then re-run the iteration on the measured
+shares), or a new idea cuts the kernel send per datagram.
 
 ## Order
 
@@ -156,6 +185,6 @@ by `profile_hold.sh` before and after on the same CPU set:
 5. **#19** on a c6in (needs the owner's approval): whether the ceiling is
    packets or CPU.
 
-Leaders' work alone (#12, #2, #3, #1, #13, #5) is about 1.7x of GA's CPU and
+Leaders' work alone (#12, #2, #3, #1, #13, #5) is about 1.6x of GA's CPU and
 moves the kernel send off the tick's critical path; the 5x needs the wall time
 of the tick, not only its CPU.

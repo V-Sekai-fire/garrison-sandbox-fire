@@ -259,8 +259,9 @@ animation on the client; the server's authority is each unit's cell and stratum.
 
 ## The camera (Tier 1)
 
-A tilted perspective camera follows the player at a fixed pitch (about 50 to 60
-degrees down, to tune) inside the asset inventory's fixed range of angles. Its
+A tilted perspective camera follows the player at a fixed pitch of about 40 to
+45 degrees down with a narrow field of view (about 30 degrees, near
+orthographic), to tune, inside the asset inventory's fixed range of angles. Its
 frustum matches the rules: the far edge of the screen about 155 to 200 units
 ahead, the near edge 60 to 80 behind, so everything on screen is what the server
 sends (players within 155 units). Distance fog starts at about 150 units, so

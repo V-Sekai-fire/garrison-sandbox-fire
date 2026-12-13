@@ -927,7 +927,12 @@ void World::commit_start() {
 		std::vector<size_t> mine;
 		for (size_t b = 0; b < (size_t)blocks_total_; b++)
 			if (block_colour_[b] == c) mine.push_back(b);
-		colour_rv_ = fdb_.read_version(); // the colour's snapshot
+		// the colour's snapshot: with --fdb-rv-chain, the newest version our own commits landed at (fresher than 2 s:
+		// FDB keeps 5), so a colour after the first, and a tick after a committed one, skip the read-version round trip
+		if (fdb_rv_chain_ && fdb_.committed_max >= 0 &&
+		    std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() - fdb_.committed_at_ns < 2'000'000'000LL)
+			colour_rv_ = fdb_.committed_max;
+		else colour_rv_ = fdb_.read_version();
 		pool_.parallel_for(mine.size(), [&](size_t lo, size_t hi, int) {
 			for (size_t q = lo; q < hi; q++) run_block(mine[q]);
 		});

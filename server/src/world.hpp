@@ -84,6 +84,30 @@ class World : public NetHandler {
 		uint64_t lo = a < b ? a : b, hi = a < b ? b : a, z = (lo << 32 | hi) * 0x9E3779B97F4A7C15ull;
 		return (z >> 33) % plant_split_ == 0;
 	}
+	// History mode (round 3, after Hell Casino): no per-pair visibility state. A viewer surveys every FAR_EVERY ticks
+	// (and on arrival); a player is visible at a survey when within 150, or within 155 and visible at the previous
+	// survey, which is computed from the last HIST ticks' positions and the survey's band list (members beyond 150).
+	// Other ticks send members of the last survey within 50. tools/sim/history_vis.cpp checks the rule.
+	bool history_vis_ = false;
+	static constexpr uint32_t HIST = 5;
+	struct Snap {
+		uint32_t tick = UINT32_MAX;
+		std::vector<float> x, y;   // by slot
+		std::vector<uint32_t> id;  // by slot, 0 when the slot is free
+		std::vector<uint32_t> items, gid; // Morton order
+		std::vector<float> px, py;
+		MortonTree tree;
+	};
+	std::array<Snap, HIST> hist_;
+	struct Survey {
+		uint32_t tick = UINT32_MAX, id = 0;
+		float x = 0, y = 0;
+		std::vector<std::pair<uint32_t, uint32_t>> band; // sorted (slot, id)
+	};
+	std::vector<Survey> survey_;
+	std::vector<uint32_t> due1_; // all ones: scan_run2 keeps every player within 155
+	void snapshot();
+	bool member(const Survey &s, uint32_t q, uint32_t id) const;
 	bool frames_wait_ = true; // false (RFD66606-6009): send frames without waiting for, or claiming, the commit
 	int fdb_budget_ms_ = 0; // RFD66606-6009: ms a tick may block on FDB in all (0: no gate)
 	bool early_release_ = false; // planted lane: a source drops a crossing player without waiting for its destination
@@ -128,10 +152,13 @@ class World : public NetHandler {
 		std::vector<std::pair<uint32_t, std::pair<int8_t, int8_t>>> bobs;
 		std::vector<uint32_t> words; // scan_run's output for one viewer
 		std::vector<uint32_t> scan_tmp; // scan_run2's per-candidate words for one run
+		std::vector<uint32_t> leaves;               // history mode: ids that leave this tick
+		std::vector<std::pair<uint32_t, uint32_t>> band; // history mode: this survey's members beyond 150
 		Tx tx;
 		uint64_t bytes = 0;
 	};
 	std::vector<Scratch> scratch_;
+	void build_view_history(size_t v, Scratch &sc);
 	TerrainMap map_;
 	SplitMix64 rng_;
 	// hot per-slot arrays

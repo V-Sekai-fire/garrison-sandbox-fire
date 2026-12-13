@@ -2,13 +2,16 @@
 
 One shared 10,000 x 10,000 world, no shards, 20 ticks a second. You are a
 Countess (or a Count), summoned across the threshold into a frontier at war, who
-seizes a fortress and holds it against the Demon Lord's host. The frozen core is
+seizes a fortress and holds it against a demon lord's host. The frozen core is
 the floor and is never bent: exact movement, exact USE odds, exact visibility,
 the exact seeded hotspot. Everything Garrison adds rides on its own extension
 messages (opcodes `0xA0` to `0xFF`), which the bots ignore.
 
 Genre: portal fantasy, its familiar beats used as they are (the summoned noble,
-the frontier fortress, the Demon Lord's army, dragons, a guild of roles).
+the frontier fortress, a demon lord's army, dragons, a guild of roles). There is
+no single Demon Lord over everything: the rival Countess is a demon lord, one of
+many. A plain enemy is fine; her job is to strike and press, not to carry the
+story.
 Original means no names, characters or plot taken from a particular work.
 
 Revision 2026-12-12: the four mechanics of the first draft that broke the frozen
@@ -24,9 +27,9 @@ capacity note.
   then USE). The Port is where the garrison musters its folk and raises its
   dragons. Several Ports can stand around one home.
 - **The seeded jumps = the Host's advance route.** The core hotspot (an exact
-  3,000-unit jump every 60 s) is where the Demon Lord's host strikes next. The
-  core already makes the crowd chase the hotspot, so defenders rallying to the
-  front is the rule itself, not a mechanic bolted on.
+  3,000-unit jump every 60 s) is where the rival Countess's host strikes next.
+  The core already makes the crowd chase the hotspot, so defenders rallying to
+  the front is the rule itself, not a mechanic bolted on.
 
 ## The 6 primitives
 
@@ -102,14 +105,14 @@ hotspot.
 
 ## The Host (visible, not playable)
 
-The Demon Lord's host, led by a rival Countess who crossed over first and serves
-him: a server-side AI, never a player role. She uses the same extension
-primitives (her own folk and dragons) with a fixed re-weighting of her own
-effects and a fixed ability. At each jump of the hotspot she marches her folk to
-the new cell (COMMAND) and presses the Ports and POI there with **pressure**: a
-per-cell value that rises while she holds a cell and falls under Cleansings and
-wards. Pressure is Garrison's own state; the hotspot's path and timing are the
-core's and nothing slows or moves them.
+The host of a rival Countess who crossed over first and became a demon lord, one
+of many; no one stands above her. She is a server-side AI, never a player role.
+She uses the same extension primitives (her own folk and dragons) with a fixed
+re-weighting of her own effects and a fixed ability. At each jump of the hotspot
+she marches her folk to the new cell (COMMAND) and presses the Ports and POI
+there with **pressure**: a per-cell value that rises while she holds a cell and
+falls under Cleansings and wards. Pressure is Garrison's own state; the
+hotspot's path and timing are the core's and nothing slows or moves them.
 
 ## Points of interest (POI): things to defend
 
@@ -280,7 +283,7 @@ in core space.
 | Riding: the Countess's cell is her dragon's cell; dragons reach places faster | movement is exact: 5 units a tick in the last MOVE's direction | flight is the locked Canopy stratum, unlocked by a tier-2 dragon; same speed, shorter paths; dragons fly escort as units |
 | SCULPT raises and lowers stratum bits of the terrain | the bots load the static map and check terrain and exact movement against it | SCULPT works live on Garrison's overlay and affect only Garrison's effects (pressure, wards, Ports), never MOVE or LAYER |
 | Veil and the Tower slow the Remnant's advance | the hotspot path is fixed: an exact 3,000-unit jump every 60 s from the seed | the Host's strength is its pressure; Veil lowers pressure, the Tower warns 10 s early |
-| The rival force is the Remnant | the operator dislikes the name | the Demon Lord's host, "the Host" (a working name; see below) |
+| The rival force is the Remnant | the operator dislikes the name | the rival Countess's host, "the Host" (a working name; see below); she is a demon lord, one of many, with no Demon Lord above her |
 
 ## Open choices
 

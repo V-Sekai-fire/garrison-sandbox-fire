@@ -705,7 +705,11 @@ void World::encode_and_grid() {
 			keys_[i] = ((uint64_t)morton(cx, cy) << 32) | i;
 		}
 	});
-	std::sort(keys_.begin(), keys_.end());
+	// One sort primitive with fixed work: a parallel LSD radix sort on the Morton half of each key, 4 passes of 8
+	// bits. The keys come in slot order (key = morton << 32 | slot, dead slots all ones), and each pass is stable,
+	// so the result is exactly the keys' full order. Each thread counts and scatters its own slice; the only
+	// sequential step is the 256-by-threads prefix sum.
+	radix_sort_morton(keys_, sort_seq_);
 	keys_.resize(online);
 	size_t m = keys_.size();
 	items_.resize(m), px_.resize(m), py_.resize(m), gid_.resize(m), fl_.resize(m);
@@ -923,7 +927,12 @@ void World::commit_start() {
 		std::vector<size_t> mine;
 		for (size_t b = 0; b < (size_t)blocks_total_; b++)
 			if (block_colour_[b] == c) mine.push_back(b);
-		colour_rv_ = fdb_.read_version(); // the colour's snapshot
+		// the colour's snapshot: with --fdb-rv-chain, the newest version our own commits landed at (fresher than 2 s:
+		// FDB keeps 5), so a colour after the first, and a tick after a committed one, skip the read-version round trip
+		if (fdb_rv_chain_ && fdb_.committed_max >= 0 &&
+		    std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch()).count() - fdb_.committed_at_ns < 2'000'000'000LL)
+			colour_rv_ = fdb_.committed_max;
+		else colour_rv_ = fdb_.read_version();
 		pool_.parallel_for(mine.size(), [&](size_t lo, size_t hi, int) {
 			for (size_t q = lo; q < hi; q++) run_block(mine[q]);
 		});
@@ -962,6 +971,41 @@ bool World::commit_finish() {
 
 // Fan-out: every view is its own, so each core builds a share (while the
 // tick's last commits are in flight), then each core sends a share (after).
+// Stable LSD radix sort of `k` by bits 32..63 (4 passes of 8 bits), `tmp` as the other buffer.
+void World::radix_sort_morton(std::vector<uint64_t> &k, std::vector<uint64_t> &tmp) {
+	const size_t n = k.size();
+	tmp.resize(n);
+	const size_t T = (size_t)std::max(1, pool_.threads());
+	auto &cnt = radix_cnt_; // [T][256]
+	cnt.assign(T * 256, 0);
+	uint64_t *src = k.data(), *dst = tmp.data();
+	for (int pass = 0; pass < 4; pass++) {
+		const int sh = 32 + 8 * pass;
+		std::fill(cnt.begin(), cnt.end(), 0);
+		pool_.parallel_for(T, [&](size_t lo, size_t hi, int) { // slice t: [n * t / T, n * (t + 1) / T)
+			for (size_t t = lo; t < hi; t++) {
+				uint32_t *c = &cnt[t * 256];
+				for (size_t i = n * t / T, e = n * (t + 1) / T; i < e; i++) c[(src[i] >> sh) & 255]++;
+			}
+		});
+		uint32_t at = 0; // bucket-major, then slice: keeps the pass stable
+		for (size_t d = 0; d < 256; d++)
+			for (size_t t = 0; t < T; t++) {
+				uint32_t c = cnt[t * 256 + d];
+				cnt[t * 256 + d] = at;
+				at += c;
+			}
+		pool_.parallel_for(T, [&](size_t lo, size_t hi, int) {
+			for (size_t t = lo; t < hi; t++) {
+				uint32_t *c = &cnt[t * 256];
+				for (size_t i = n * t / T, e = n * (t + 1) / T; i < e; i++) dst[c[(src[i] >> sh) & 255]++] = src[i];
+			}
+		});
+		std::swap(src, dst);
+	}
+	// 4 passes: the sorted keys are back in k
+}
+
 void World::build_views() {
 	live_.assign(items_.begin(), items_.end()); // the alive players in Morton order: neighbours read the same runs
 	if (history_vis_) {

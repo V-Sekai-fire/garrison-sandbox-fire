@@ -108,6 +108,7 @@ class World : public NetHandler {
 	std::vector<uint32_t> due1_; // all ones: scan_run2 keeps every player within 155
 	void snapshot();
 	bool member(const Survey &s, uint32_t q, uint32_t id) const;
+	bool fdb_rv_chain_ = false; // FDB tuning (round 4): read versions from our own commit versions
 	bool frames_wait_ = true; // false (RFD66606-6009): send frames without waiting for, or claiming, the commit
 	int fdb_budget_ms_ = 0; // RFD66606-6009: ms a tick may block on FDB in all (0: no gate)
 	bool early_release_ = false; // planted lane: a source drops a crossing player without waiting for its destination
@@ -158,6 +159,9 @@ class World : public NetHandler {
 		uint64_t bytes = 0;
 	};
 	std::vector<Scratch> scratch_;
+	std::vector<uint64_t> sort_seq_;   // encode_and_grid: the radix sort's other buffer
+	std::vector<uint32_t> radix_cnt_;  // encode_and_grid: per-slice bucket counts, then offsets
+	void radix_sort_morton(std::vector<uint64_t> &k, std::vector<uint64_t> &tmp);
 	void build_view_history(size_t v, Scratch &sc);
 	TerrainMap map_;
 	SplitMix64 rng_;

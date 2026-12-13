@@ -201,7 +201,7 @@ void Udp::sweep(NetHandler &h) {
 }
 
 void Udp::tick_flush() {
-	for (auto &[k, s] : sessions_) s->msgs = 0, s->bytes = 0;
+	flush_gen_++; // O(1): each session resets its counters when it next receives (a walk over every session was serial)
 }
 
 static uint64_t u64at(const uint8_t *d) {
@@ -306,6 +306,7 @@ void Udp::on_datagram(int si, const uint8_t *d, size_t n, const sockaddr_in6 &fr
 			p += len;
 		}
 		s->last_rx = now_ns();
+		if (s->counted != flush_gen_) s->counted = flush_gen_, s->msgs = 0, s->bytes = 0;
 		s->bytes += n;
 		bool ok = s->bytes <= MAX_BYTES_PER_TICK;
 		while (!s->out.empty() && s->out.front().seq < ack) {

@@ -60,6 +60,55 @@ Players:
   in an empty network namespace from here (no netfilter); the loopback
   receive stays and is subtracted from BPF when reported.
 
+### Round 4, level 2 (2026-12-13): the serial path to zero, FDB tuned; D8 in an empty network namespace
+
+Operator: reduce the serial portion to zero; FDB may be tuned. Utilization
+is reported a CPU at a time (0 to 100%), across the tick as framed
+sparklines (`tools/ci` BPF: `profile:hz:999` bucketed by ms since
+`World::step`'s entry). Main-thread phase wall times from uprobes.
+
+- **P2 phase visibility** (`--history-vis 2`, evaluate a pair on its due tick
+  or when near; `tools/sim/phase_vis.cpp` checks it against a model client:
+  0 violations, two planted lanes caught). Conformant both times (near 0 of
+  104,497 and far 0 of 436,004 missed). First version 16.72 and 17.20 µs
+  against main's 15.78; on due-quarter stamps with the Trust-Lean kernels
+  `circle_run` and `member_at` (server/lean/GarrisonPhase.lean: specified,
+  printer round trip proved, the evaluator equal to the specification on 600
+  cases, the C equal to Lean, planted lanes caught) 16.27 and 16.69 against
+  15.49 and 16.47: not kept. The work moves (three tree queries and two-pass
+  circles a viewer) rather than shrinks. Kept on branch frontier/phase-vis.
+- **P3 zero serial**: `tick_flush` walked every session to zero two counters
+  (about 1 ms a tick on the main thread); the counters now reset when a
+  session next receives, so it is O(1) (0.01 ms). The Morton keys sort with
+  one fixed-work primitive, a parallel LSD radix sort (4 passes of 8 bits;
+  equal to `std::sort` on 200 cases, `tools/sim/radix_sort_check.cpp`; 90
+  against 293 µs on one thread at 8,000). 8,000 holds: PASS 2 of 2 at 15.03
+  and 15.44 µs, main PASS 1 of 2 (p99 250 ms once) at 15.73 and 16.04: kept
+  for frontier success (2 of 2 against 1 of 2) and the serial path; the CPU
+  change (−4%) is inside the spread.
+- **FDB budget 1 ms: rejected.** 22,810 of 47,383 commits (48%) were
+  abandoned at the gate; the tick looked fine because half the rows never
+  reached FDB. The budget stays 20 ms.
+- **`--fdb-rv-chain`** (read versions from our own commit versions, under 2 s
+  old): read-version round trips 3.1 to 0 a tick, but the commit waits rose
+  0.71 to 1.05 ms and 1,183 colour conflicts (2.5%) appeared, measured at
+  budget 1; off by default until measured at 20.
+- Main thread at 8,000 (one CPU, 50 ms tick): `step` 25.6 ms; serial in it
+  `commit_start` 2.7 (colouring 0.5, read versions 0.4, commit waits 0.7),
+  `encode_and_grid` 1.2; parallel `build_views` 8.3, `send_views` 11.6;
+  `poll_until` between ticks 21.9. Every server CPU: a serial head 0 to 4 ms,
+  85 to 90% busy 5 to 22 ms, a tail to 30 ms, idle 30 to 50 ms.
+- Desk ramp from 6,000 by 1,000 (70 s steps): PASS to 9,000, FAIL at 10,000.
+  At 9,500 every server CPU is 85 to 98% busy from 4 to 30 ms and the dense
+  phases run 48 to 53 ms ticks: the limit there is CPU a player tick, not a
+  serial step (the head is about 4 ms, FDB 0.23 ms a tick).
+- The desk cannot split load as the official box does (a 32-vCPU load
+  generator on its own machine). Loopback runs the bots' receive on the
+  sender's CPU, about 18% of the server CPUs; steering it to the bots' CPUs
+  (`rps_cpus`) cuts the sender's tick wall 9.20 to 6.27 ms in
+  `tools/sim/send_gso.c`, but the 8 bot CPUs then stall (a VOID step at
+  7,000). Desk numbers stay unsteered and read pessimistic for the server.
+
 ## Round 3 (2026-12-12): the tick's serial path, FDB kept; written before the run
 
 The problem: the tick's serial path limits the players held (Amdahl), not the

@@ -77,6 +77,16 @@ Players, one change each, in order, each kept only when frontier success rises:
   loop times out none, p99 input age at most 60 ms. The probe confirms on
   L5b; its s also re-bases the players after it. Merged (8b162ed) on the
   operator's call before its gate and probe finished; both run on main.
+  Probe (49080605195, old main against the fix): s 6 to 7 (class 1 to a
+  pass), within the null margin. Failure modes: the old main failed 2 seeds
+  with mass drops (dropped connections 99% and 324%, input latency p99 up to
+  1.2 s); the fix failed none that way. Its one failure (seed 1, class 5) is
+  tick time on the shared runner (p99 187 ms), with no drops.
+- **The schedule in vsrel** (`tools/aoi/dataflow.sh`, the operator's ask):
+  three blocks, each event placed when its inputs are: 58 schedules, 14 with
+  a block on tick 2 while a non-neighbour views tick 1, none reading a block
+  at the wrong tick; planted, a global barrier allows 0 run-ahead and a
+  missing wait gives 36 wrong reads (a brute-force count agrees on all).
 - **P1** `--fdb-budget-ms 1` in `run.sh` (20 on main). Found 8 of 8 lower
   tick p99 on seeds 1 to 8 (PR 64); those seeds repeat one problem, so it
   runs again on L5b.

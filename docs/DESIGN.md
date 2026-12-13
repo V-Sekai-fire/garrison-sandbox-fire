@@ -205,17 +205,18 @@ whom (straight-line distance, 150 and 155 units); the game may draw anything
   a world of its own: a player in the Vault directly below a crowd is sent every
   one of them, and they are sent him. The client may draw him underground or
   faded; it may not drop him.
-- **Drawn space** is what the client shows: a warp of core space that must stay
-  continuous and one-to-one (no tears, no overlaps), so players who see each
-  other are drawn near each other. Input goes back through the inverse warp (a
-  drag on the screen becomes a MOVE direction; a click becomes a COMMAND cell).
+- **Drawn space** is what the client shows (the Godot 3D scene through its
+  camera): a warp of core space that must stay continuous and one-to-one (no
+  tears, no overlaps), so players who see each other are drawn near each other.
+  Input goes back through the inverse warp (a drag on the screen becomes a MOVE
+  direction; a click becomes a COMMAND cell).
 
 Planned in tiers, by what each is worth before the deadline (capacity first,
 then Garrison's own loop, then presentation):
 
 | Tier | What | Cost | When |
 | --- | --- | --- | --- |
-| 1 | one skewed frustum for the whole world, a three-quarter camera tilted toward the front; the frontier recedes, so a 100 s world reads as a far one; per-stratum parallax | about a day: one projective transform and its inverse | after the loop works |
+| 1 | the tilted perspective camera of "The camera (Tier 1)": a Godot Camera3D at a fixed pitch over the 3D scene, following the player; distance fog at the view edge; strata as heights | hours: the camera, the fog and a ground-plane ray for input | after the loop works |
 | 1 | names from a position's coarse-to-fine digits (realm, province, district), as labels only | hours | with the client's map |
 | 2 | a skew per region (each land its own look), blended over a band of at least 155 units at the seams so no visible pair crosses a jump | days, and art a region | only if Garrison is in the top 5 |
 | 3 | a camera per player, each skewing the world around its own player | days: input and clicks mapped per view | only if Garrison is in the top 5 |
@@ -246,14 +247,29 @@ So the one mechanic that costs during scoring is the Host. It must be measured
 on the paired probe (CHANGELOG round 2) before it ships, and sized so its frame
 stays small next to the core frames.
 
-## Art: animated Lottie
+## Art: real 3D
 
-The browser client is top-down 2D; every piece of its art is an animated Lottie:
-the Countess and her folk, the dragons, the Host, the fortress, the Port, the
-five POI, the sigils and the HUD. ThorVG draws them; vsrel relations pick each
-unit's animation and frame from its state (walk, use, fly, bank, idle), so the
-same state shows the same frame on every client. Banking and climb are
-client-side animation; the server's authority is each unit's cell and stratum.
+Every unit, building and POI is a glTF 2 / VRM model with MToon materials and a
+skeleton, drawn as real 3D by the Godot client (desktop, and the web through
+Godot's WebGL2 export), with no bake to 2D (operator, 2026-12-12;
+`docs/asset-inventory.md`). Real 3D means just enough 3D for a top-down view:
+the camera stays in a fixed range of angles, so geometry never seen from that
+range is cut at asset build time and LODs are coarse. Banking and climb are
+animation on the client; the server's authority is each unit's cell and stratum.
+
+## The camera (Tier 1)
+
+A tilted perspective camera follows the player at a fixed pitch (about 50 to 60
+degrees down, to tune) inside the asset inventory's fixed range of angles. Its
+frustum matches the rules: the far edge of the screen about 155 to 200 units
+ahead, the near edge 60 to 80 behind, so everything on screen is what the server
+sends (players within 155 units). Distance fog starts at about 150 units, so
+players fade in and out where the rules let them enter and leave the view.
+Fortress spires, Ports, POI beacons and the Host's banners stand above the fog
+as far landmarks (game data, sent rarely). Strata are heights: the Canopy above,
+the Vault below and dimmed. Input goes back through the camera: a click or a
+drag is a ray onto the ground plane, giving a MOVE direction or a COMMAND cell
+in core space.
 
 ## What changed (revision 2026-12-12)
 

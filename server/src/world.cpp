@@ -47,6 +47,44 @@ static uint32_t gather_bits(uint32_t v) {
 }
 static std::pair<size_t, size_t> unmorton(uint32_t m) { return {gather_bits(m), gather_bits(m >> 1)}; }
 
+// The cells whose rectangle lies within R of (vx, vy), as Morton intervals [lo, hi] in increasing order, adjacent
+// ones merged (tools/aoi step 2: a halo read as intervals over the Morton-sorted players). A quadtree descent over
+// Morton space: a node wholly within R is one interval, a node beyond R is skipped, any other node is split into
+// its four children in Morton order. The cells are the ones the row scan read (a cell is read when its rectangle
+// comes within R), so the candidates do not change; each interval is one contiguous run of players.
+static void disk_intervals(float vx, float vy, float R, std::vector<MInterval> &out) {
+	out.clear();
+	const float R2 = R * R;
+	struct Node {
+		uint32_t x, y, level;
+	};
+	Node stack[64];
+	int sp = 0;
+	stack[sp++] = {0, 0, (uint32_t)MBITS};
+	while (sp > 0) {
+		Node nd = stack[--sp];
+		uint32_t side = 1u << nd.level;
+		if (nd.x >= GRID || nd.y >= GRID) continue; // no cell, no player
+		float x0 = (float)nd.x * CELL, y0 = (float)nd.y * CELL;
+		float x1 = (float)(nd.x + side) * CELL, y1 = (float)(nd.y + side) * CELL;
+		float dx = vx < x0 ? x0 - vx : vx > x1 ? vx - x1 : 0.0f, dy = vy < y0 ? y0 - vy : vy > y1 ? vy - y1 : 0.0f;
+		if (dx * dx + dy * dy > R2) continue; // the node misses the disk
+		float fx = std::max(std::fabs(vx - x0), std::fabs(vx - x1)), fy = std::max(std::fabs(vy - y0), std::fabs(vy - y1));
+		bool whole = nd.level == 0 || fx * fx + fy * fy <= R2; // a cell within R of any point of it is read whole
+		if (whole) {
+			uint32_t lo = morton(nd.x, nd.y), hi = lo + side * side - 1;
+			if (!out.empty() && out.back().hi + 1 == lo) out.back().hi = hi;
+			else out.push_back({lo, hi});
+			continue;
+		}
+		uint32_t h = side / 2, l = nd.level - 1; // children pushed in reverse Morton order: popped in order
+		stack[sp++] = {nd.x + h, nd.y + h, l};
+		stack[sp++] = {nd.x, nd.y + h, l};
+		stack[sp++] = {nd.x + h, nd.y, l};
+		stack[sp++] = {nd.x, nd.y, l};
+	}
+}
+
 static size_t stock_cell(float x, float y) {
 	size_t cx = std::min((size_t)((double)x / STOCK_CELL), STOCK_GRID - 1);
 	size_t cy = std::min((size_t)((double)y / STOCK_CELL), STOCK_GRID - 1);
@@ -954,9 +992,7 @@ bool World::commit_finish() {
 // Fan-out: every view is its own, so each core builds a share (while the
 // tick's last commits are in flight), then each core sends a share (after).
 void World::build_views() {
-	live_.clear();
-	for (size_t v = 0; v < alive_.size(); v++)
-		if (alive_[v]) live_.push_back(v);
+	live_.assign(items_.begin(), items_.end()); // the alive players in Morton order: neighbours read the same runs
 	pool_.parallel_for(live_.size(), [&](size_t lo, size_t hi, int th) {
 		Scratch &sc = scratch_[(size_t)th];
 		for (size_t k = lo; k < hi; k++) build_view(live_[k], sc);
@@ -996,33 +1032,24 @@ void World::build_view(size_t v, Scratch &sc) {
 	for (auto [idx, id] : view.vis) stamp_[idx] = was | id;
 	sends_.clear(), enters_.clear(), chat_from_.clear(), view.vis_new.clear();
 	float vx = xs_[v], vy = ys_[v];
-	const float R = AOI_KEEP;
-	size_t y0 = cell_xy(0, std::max(vy - R, 0.0f)).second, y1 = cell_xy(0, std::max(vy + R, 0.0f)).second;
-	for (size_t gy = y0; gy <= y1; gy++) {
-		float top = (float)gy * CELL, bot = (float)(gy + 1) * CELL;
-		float dy = vy < top ? top - vy : vy > bot ? vy - bot : 0.0f;
-		if (dy > R) continue;
-		float w = std::sqrt(R * R - dy * dy) + 0.01f;
-		size_t x0 = cell_xy(std::max(vx - w, 0.0f), 0).first, x1 = cell_xy(std::max(vx + w, 0.0f), 0).first;
-		for (size_t gx = x0; gx <= x1; gx++) { // a row's cells are not one run in Morton order: each cell's own run
-			uint32_t mc = morton(gx, gy);
-			size_t a = start_[mc], b = start_[(size_t)mc + 1];
-			for (size_t k = a; k < b; k++) {
-				float ddx = px_[k] - vx, ddy = py_[k] - vy, d2 = ddx * ddx + ddy * ddy;
-				if (d2 > AOI_KEEP * AOI_KEEP) continue;
-				uint32_t q = items_[k];
-				if (q == v) continue;
-				uint32_t id = gid_[k];
-				if (plant_split_ && split_pair(ids_[v], id)) continue; // planted split brain: this pair never sees each other
-				bool seen = stamp_[q] == (was | id);
-				if (!seen && d2 > AOI * AOI) continue;
-				stamp_[q] = kept | id;
-				view.vis_new.push_back({q, id});
-				uint8_t f = fl_[k];
-				if (!seen) enters_.push_back(q), sends_.push_back(q);
-				else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
-				if ((f & FL_CHAT) && d2 <= AOI * AOI) chat_from_.push_back(q);
-			}
+	disk_intervals(vx, vy, AOI_KEEP, sc.cover);
+	for (const MInterval &iv : sc.cover) {
+		size_t a = start_[iv.lo], b = start_[(size_t)iv.hi + 1];
+		for (size_t k = a; k < b; k++) {
+			float ddx = px_[k] - vx, ddy = py_[k] - vy, d2 = ddx * ddx + ddy * ddy;
+			if (d2 > AOI_KEEP * AOI_KEEP) continue;
+			uint32_t q = items_[k];
+			if (q == v) continue;
+			uint32_t id = gid_[k];
+			if (plant_split_ && split_pair(ids_[v], id)) continue; // planted split brain: this pair never sees each other
+			bool seen = stamp_[q] == (was | id);
+			if (!seen && d2 > AOI * AOI) continue;
+			stamp_[q] = kept | id;
+			view.vis_new.push_back({q, id});
+			uint8_t f = fl_[k];
+			if (!seen) enters_.push_back(q), sends_.push_back(q);
+			else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
+			if ((f & FL_CHAT) && d2 <= AOI * AOI) chat_from_.push_back(q);
 		}
 	}
 	if (chat_idx_[v] != NONE) chat_from_.push_back((uint32_t)v);

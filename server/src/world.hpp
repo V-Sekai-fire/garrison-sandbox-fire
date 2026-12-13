@@ -11,6 +11,11 @@
 #include <optional>
 #include <unordered_map>
 
+// A run of Morton cell codes [lo, hi] (world.cpp disk_intervals).
+struct MInterval {
+	uint32_t lo, hi;
+};
+
 struct Cast {
 	float bx, by;
 	uint8_t zone;
@@ -124,6 +129,7 @@ class World : public NetHandler {
 		uint32_t gen = 0;
 		std::vector<uint32_t> sends, enters, chat_from;
 		std::vector<std::pair<uint32_t, std::pair<int8_t, int8_t>>> bobs;
+		std::vector<MInterval> cover; // the viewer's disk as Morton intervals (world.cpp disk_intervals)
 		Tx tx;
 		uint64_t bytes = 0;
 	};

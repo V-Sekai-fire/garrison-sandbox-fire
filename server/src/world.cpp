@@ -968,11 +968,13 @@ void World::build_views() {
 		snapshot();
 		if (survey_.size() < alive_.size()) survey_.resize(alive_.size());
 		if (due1_.size() < items_.size()) due1_.assign(items_.size(), 1);
+		if (penters_.size() < alive_.size()) penters_.resize(alive_.size()), penters_id_.resize(alive_.size(), 0);
 	}
 	pool_.parallel_for(live_.size(), [&](size_t lo, size_t hi, int th) {
 		Scratch &sc = scratch_[(size_t)th];
 		for (size_t k = lo; k < hi; k++)
-			if (history_vis_) build_view_history(live_[k], sc);
+			if (history_vis_ == 2) build_view_phase(live_[k], sc);
+			else if (history_vis_) build_view_history(live_[k], sc);
 			else build_view(live_[k], sc);
 	});
 }
@@ -986,6 +988,22 @@ void World::snapshot() {
 	h.id.resize(n);
 	for (size_t i = 0; i < n; i++) h.id[i] = alive_[i] ? ids_[i] : 0;
 	h.items = items_, h.gid = gid_, h.px = px_, h.py = py_, h.tree = tree_;
+	if (history_vis_ == 2) {
+		h.ditems.clear(), h.dgid.clear(), h.dk.clear(), h.dpx.clear(), h.dpy.clear();
+		for (size_t j = 0; j < items_.size(); j++)
+			if (due_[j]) h.ditems.push_back(items_[j]), h.dgid.push_back(gid_[j]), h.dk.push_back((uint32_t)j), h.dpx.push_back(px_[j]), h.dpy.push_back(py_[j]);
+		h.dtree.build((uint32_t)h.ditems.size(), [&](uint32_t j) { return (uint32_t)(keys_[h.dk[j]] >> 32); }, h.dpx.data(), h.dpy.data());
+	}
+}
+
+// Phase mode: q (id) was visible to v (vid) after tick td, q's due tick: both present with the same identities
+// then, and within 150 of each other (the history's positions, the same ones the due pass used at td).
+bool World::member_at(uint32_t td, uint32_t v, uint32_t vid, uint32_t q, uint32_t id) const {
+	if (tick - td >= HIST) return false;
+	const Snap &h = hist_[td % HIST];
+	if (h.tick != td || q >= h.id.size() || v >= h.id.size() || h.id[q] != id || h.id[v] != vid) return false;
+	float dx = h.x[q] - h.x[v], dy = h.y[q] - h.y[v];
+	return dx * dx + dy * dy <= AOI * AOI;
 }
 
 // Whether player q (id) was visible at survey s: within 150 then (its position from the history), or on the band.
@@ -1151,8 +1169,8 @@ void World::build_view(size_t v, Scratch &sc) {
 void World::build_view_history(size_t v, Scratch &sc) {
 	auto &sends_ = sc.sends, &enters_ = sc.enters, &chat_from_ = sc.chat_from;
 	auto &sends_k = sc.sends_k;
-	auto &bobs_ = sc.bobs;
 	View &view = views_[v];
+	(void)view;
 	Survey &S = survey_[v];
 	const uint32_t vid = ids_[v];
 	const bool fresh = S.id != vid || S.tick == UINT32_MAX || tick - S.tick >= HIST;
@@ -1218,6 +1236,96 @@ void World::build_view_history(size_t v, Scratch &sc) {
 		});
 		// a run is in Morton order; the frames copy runs of consecutive indices
 	}
+	emit_view(v, sc);
+}
+
+
+// Phase visibility (round 4, tools/sim/phase_vis.cpp): a pair is evaluated on the target's due tick or when it is
+// within 50. Due tick: visible when within 150 (leaving within 150 to 155 is allowed); enter when it was not
+// visible (within 150 at its previous due tick, or a near enter since); leave when it was and is not now (found
+// from the due tree 4 ticks ago). Other ticks: rows for members within 50; a non-member within 50 enters now.
+void World::build_view_phase(size_t v, Scratch &sc) {
+	auto &sends_ = sc.sends, &enters_ = sc.enters, &chat_from_ = sc.chat_from;
+	auto &sends_k = sc.sends_k;
+	sends_.clear(), sends_k.clear(), enters_.clear(), chat_from_.clear(), sc.leaves.clear();
+	const uint32_t vid = ids_[v];
+	auto &E = penters_[v];
+	if (penters_id_[v] != vid) E.clear(), penters_id_[v] = vid;
+	const float vx = xs_[v], vy = ys_[v];
+	const uint32_t qvx = quantize(vx), qvy = quantize(vy);
+	auto inE = [&](uint32_t q, uint32_t id) { return std::binary_search(E.begin(), E.end(), std::make_pair(q, id)); };
+	const uint32_t t4 = tick - FAR_EVERY;
+	// due now: visible when within 150
+	const Snap &h0 = hist_[tick % HIST];
+	h0.dtree.query(vx - AOI, vy - AOI, vx + AOI, vy + AOI, [&](uint32_t a, uint32_t b) {
+		for (uint32_t j = a; j < b; j++) {
+			uint32_t q = h0.ditems[j];
+			if (q == v) continue;
+			float dx = h0.dpx[j] - vx, dy = h0.dpy[j] - vy;
+			if (dx * dx + dy * dy > AOI * AOI) continue;
+			uint32_t id = h0.dgid[j];
+			if (plant_split_ && split_pair(vid, id)) continue;
+			if (!member_at(t4, (uint32_t)v, vid, q, id) && !inE(q, id)) enters_.push_back(q);
+			sends_.push_back(q), sends_k.push_back(h0.dk[j]);
+		}
+	});
+	// due now and visible before (within 150 at the previous due tick): leave when not within 150 now
+	auto still = [&](uint32_t q, uint32_t id) {
+		if (q >= alive_.size() || !alive_[q] || ids_[q] != id) return false;
+		float dx = xs_[q] - vx, dy = ys_[q] - vy;
+		return dx * dx + dy * dy <= AOI * AOI;
+	};
+	const Snap &h4 = hist_[t4 % HIST];
+	if (h4.tick == t4 && v < h4.id.size() && h4.id[v] == vid) {
+		float ox = h4.x[v], oy = h4.y[v];
+		h4.dtree.query(ox - AOI, oy - AOI, ox + AOI, oy + AOI, [&](uint32_t a, uint32_t b) {
+			for (uint32_t j = a; j < b; j++) {
+				uint32_t q = h4.ditems[j];
+				if (q == v) continue;
+				float dx = h4.dpx[j] - ox, dy = h4.dpy[j] - oy;
+				if (dx * dx + dy * dy > AOI * AOI) continue;
+				uint32_t id = h4.dgid[j];
+				if (plant_split_ && split_pair(vid, id)) continue;
+				if (!still(q, id)) sc.leaves.push_back(id);
+			}
+		});
+	}
+	// near enters whose due tick is now: visible before by the enter; leave when not within 150 now (unless the
+	// history pass above already left them), then the list forgets them
+	size_t w = 0;
+	for (auto &e : E) {
+		if ((tick + e.second) % FAR_EVERY != 0) { E[w++] = e; continue; }
+		if (!still(e.first, e.second) && !member_at(t4, (uint32_t)v, vid, e.first, e.second)) sc.leaves.push_back(e.second);
+	}
+	E.resize(w);
+	// near, not due: rows for members, enters for the rest
+	tree_.query(vx - NEAR, vy - NEAR, vx + NEAR, vy + NEAR, [&](uint32_t a, uint32_t b) {
+		for (uint32_t k = a; k < b; k++) {
+			if (due_[k]) continue;
+			uint32_t q = items_[k];
+			if (q == v || !near_q(qvx, qvy, qx_[k], qy_[k])) continue;
+			uint32_t id = gid_[k];
+			if (plant_split_ && split_pair(vid, id)) continue;
+			uint32_t td = tick - (tick + id) % FAR_EVERY;
+			if (!member_at(td, (uint32_t)v, vid, q, id) && !inE(q, id)) {
+				E.insert(std::lower_bound(E.begin(), E.end(), std::make_pair(q, id)), {q, id});
+				enters_.push_back(q);
+			}
+			sends_.push_back(q), sends_k.push_back(k);
+		}
+	});
+	emit_view(v, sc);
+}
+
+// The frames of one view from sc's sends (Morton indices), enters and leaves: INFO, STATE row runs, bobbers,
+// LEAVE, chat, TICK_END (the history and phase modes; build_view writes the same frames inline).
+void World::emit_view(size_t v, Scratch &sc) {
+	auto &sends_ = sc.sends, &enters_ = sc.enters, &chat_from_ = sc.chat_from;
+	auto &sends_k = sc.sends_k;
+	auto &bobs_ = sc.bobs;
+	View &view = views_[v];
+	float vx = xs_[v], vy = ys_[v];
+	(void)vx, (void)vy;
 	std::sort(sends_k.begin(), sends_k.end());
 	sends_.resize(sends_k.size());
 	for (size_t i = 0; i < sends_k.size(); i++) sends_[i] = items_[sends_k[i]];

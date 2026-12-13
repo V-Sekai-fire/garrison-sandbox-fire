@@ -88,7 +88,7 @@ class World : public NetHandler {
 	// (and on arrival); a player is visible at a survey when within 150, or within 155 and visible at the previous
 	// survey, which is computed from the last HIST ticks' positions and the survey's band list (members beyond 150).
 	// Other ticks send members of the last survey within 50. tools/sim/history_vis.cpp checks the rule.
-	bool history_vis_ = false;
+	int history_vis_ = 0; // 1: history surveys; 2: phase (round 4): each pair evaluated on its due tick or when near
 	static constexpr uint32_t HIST = 5;
 	struct Snap {
 		uint32_t tick = UINT32_MAX;
@@ -97,7 +97,14 @@ class World : public NetHandler {
 		std::vector<uint32_t> items, gid; // Morton order
 		std::vector<float> px, py;
 		MortonTree tree;
+		// phase mode: this tick's due players (due_), in Morton order, with their global Morton index and a tree
+		std::vector<uint32_t> ditems, dgid, dk;
+		std::vector<float> dpx, dpy;
+		MortonTree dtree;
 	};
+	std::vector<std::vector<std::pair<uint32_t, uint32_t>>> penters_; // phase mode: near enters since their due tick
+	std::vector<uint32_t> penters_id_;                                 // phase mode: the viewer each list belongs to
+	bool member_at(uint32_t td, uint32_t v, uint32_t vid, uint32_t q, uint32_t id) const;
 	std::array<Snap, HIST> hist_;
 	struct Survey {
 		uint32_t tick = UINT32_MAX, id = 0;
@@ -159,6 +166,8 @@ class World : public NetHandler {
 	};
 	std::vector<Scratch> scratch_;
 	void build_view_history(size_t v, Scratch &sc);
+	void build_view_phase(size_t v, Scratch &sc);
+	void emit_view(size_t v, Scratch &sc);
 	TerrainMap map_;
 	SplitMix64 rng_;
 	// hot per-slot arrays

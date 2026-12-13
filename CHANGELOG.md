@@ -44,8 +44,11 @@ Players, one change each, in order, each kept only when the verdict is better:
 - **P1** `--fdb-budget-ms 1` in `run.sh` (20 on main). Found 8 of 8 lower
   tick p99 on seeds 1 to 8 (PR 64); those seeds repeat one problem, so it
   runs again on L5b.
-- **P2** block values in FDB as the 13-byte wire rows in Morton order; the
-  fanout copies runs of them (one encoding for FDB, the wire and the audit).
+- **P2** the fanout copies runs of 13-byte wire rows from one Morton-ordered
+  array, filled in the same pass that sorts the players, in place of one copy
+  a record by player index; the frames carry the same bytes in the same order.
+  FDB keeps its 40-byte rows (amended before P2 ran: the audit needs the whole
+  row, so the wire rows cannot be the FDB value).
 - **P3** the fanout claims ports from an atomic counter; async senders,
   64-message GSO batches.
 - **P4** the simulation per block: intents per port, the USE draws from

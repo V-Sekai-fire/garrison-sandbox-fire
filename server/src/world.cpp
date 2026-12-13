@@ -10,6 +10,9 @@
 constexpr uint32_t TICK_HZ = 20;
 constexpr float AOI = 150.0f, AOI_KEEP = 155.0f, NEAR = 50.0f, CELL = 25.0f;
 constexpr uint32_t FAR_EVERY = 4;
+// A cell's players are sorted by phase (id % PHASES) within it: a player is due when (tick + id) % FAR_EVERY == 0,
+// so this tick's due players are one run in each cell (tools/aoi step 3, the phased outer ring).
+constexpr uint32_t PHASES = FAR_EVERY;
 constexpr size_t GRID = 400, STOCK_GRID = 100, DENSITY = 32, LEAVE_UDP_IDS = 300, BOBBERS_MAX = 200;
 constexpr double STOCK_CELL = 100.0;
 constexpr uint32_t NONE = UINT32_MAX;
@@ -115,7 +118,7 @@ static std::string clean_name(const std::string &name, uint32_t id) {
 
 World::World(uint64_t seed, TerrainMap map, Udp &udp, FdbLayer &fdb, TickPool &pool, int blocks, int reach, bool plant)
     : udp_(udp), fdb_(fdb), pool_(pool), blocks_(blocks < 1 ? 1 : blocks), reach_(reach), plant_(plant), scratch_((size_t)pool.threads()), map_(std::move(map)), rng_{seed ^ 0xA5A55A5ADEADBEEFull ^ now_nanos()},
-      start_(MCELLS + 1, 0), stock_(STOCK_GRID * STOCK_GRID, 1.0f), big_(seed, map_),
+      start_(MCELLS * PHASES + 1, 0), stock_(STOCK_GRID * STOCK_GRID, 1.0f), big_(seed, map_),
       server_best_(game().species.size(), 0) {
 	for (auto &z : zone_frenzy_) z.next_start = 600 + rng_.below(1200);
 }
@@ -738,7 +741,7 @@ void World::encode_and_grid() {
 				continue;
 			}
 			auto [cx, cy] = cell_xy(xs_[i], ys_[i]);
-			keys_[i] = ((uint64_t)morton(cx, cy) << 32) | i;
+			keys_[i] = ((uint64_t)(morton(cx, cy) * PHASES + ids_[i] % PHASES) << 32) | i;
 		}
 	});
 	std::sort(keys_.begin(), keys_.end());
@@ -756,7 +759,10 @@ void World::encode_and_grid() {
 			fl_[j] = f;
 		}
 	});
-	pool_.parallel_for(MCELLS + 1, [&](size_t lo, size_t hi, int) {
+	chatters_.clear(); // this tick's chatters: build_view reads chat from them, not from the phased scan
+	for (size_t j = 0; j < m; j++)
+		if (fl_[j] & FL_CHAT) chatters_.push_back(items_[j]);
+	pool_.parallel_for(MCELLS * PHASES + 1, [&](size_t lo, size_t hi, int) {
 		size_t j = (size_t)(std::lower_bound(keys_.begin(), keys_.end(), (uint64_t)lo << 32) - keys_.begin());
 		for (size_t c = lo; c < hi; c++) {
 			while (j < m && (keys_[j] >> 32) < c) j++;
@@ -1032,9 +1038,13 @@ void World::build_view(size_t v, Scratch &sc) {
 	for (auto [idx, id] : view.vis) stamp_[idx] = was | id;
 	sends_.clear(), enters_.clear(), chat_from_.clear(), view.vis_new.clear();
 	float vx = xs_[v], vy = ys_[v];
+	// Near cells (within NEAR of the viewer) are read whole every tick; the other cells of the disk are read for
+	// the due phase only, a quarter of their players. A visible player not read because it is not due is carried
+	// (kept, not sent) below: entering and leaving may take up to FAR_EVERY ticks (docs/CORE.md).
 	disk_intervals(vx, vy, AOI_KEEP, sc.cover);
-	for (const MInterval &iv : sc.cover) {
-		size_t a = start_[iv.lo], b = start_[(size_t)iv.hi + 1];
+	disk_intervals(vx, vy, NEAR, sc.near);
+	const uint32_t due = (FAR_EVERY - tick % FAR_EVERY) % FAR_EVERY; // the phase whose players are due this tick
+	auto scan = [&](size_t a, size_t b) {
 		for (size_t k = a; k < b; k++) {
 			float ddx = px_[k] - vx, ddy = py_[k] - vy, d2 = ddx * ddx + ddy * ddy;
 			if (d2 > AOI_KEEP * AOI_KEEP) continue;
@@ -1049,8 +1059,28 @@ void World::build_view(size_t v, Scratch &sc) {
 			uint8_t f = fl_[k];
 			if (!seen) enters_.push_back(q), sends_.push_back(q);
 			else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
-			if ((f & FL_CHAT) && d2 <= AOI * AOI) chat_from_.push_back(q);
 		}
+	};
+	size_t ni = 0;
+	const auto &nr = sc.near;
+	for (const MInterval &iv : sc.cover)
+		for (uint64_t m = iv.lo; m <= iv.hi;) {
+			while (ni < nr.size() && nr[ni].hi < m) ni++;
+			if (ni < nr.size() && nr[ni].lo <= m) { // a run of near cells: every phase, one contiguous run of players
+				uint64_t e = std::min<uint64_t>(iv.hi, nr[ni].hi);
+				scan(start_[m * PHASES], start_[(e + 1) * PHASES]);
+				m = e + 1;
+			} else { // ring cells up to the next near cell: the due phase of each
+				uint64_t e = iv.hi;
+				if (ni < nr.size() && nr[ni].lo <= iv.hi) e = nr[ni].lo - 1;
+				for (; m <= e; m++) scan(start_[m * PHASES + due], start_[m * PHASES + due + 1]);
+			}
+		}
+	for (uint32_t q : chatters_) { // chat from every chatter within AOI, due or not
+		if (q == v) continue;
+		if (plant_split_ && split_pair(ids_[v], ids_[q])) continue;
+		float ddx = xs_[q] - vx, ddy = ys_[q] - vy;
+		if (ddx * ddx + ddy * ddy <= AOI * AOI) chat_from_.push_back(q);
 	}
 	if (chat_idx_[v] != NONE) chat_from_.push_back((uint32_t)v);
 	Buf &out = view.out;
@@ -1080,6 +1110,10 @@ void World::build_view(size_t v, Scratch &sc) {
 	size_t leaves_at = SIZE_MAX, nleave = 0;
 	for (auto [idx, id] : view.vis) {
 		if (stamp_[idx] == (kept | id)) continue;
+		if (alive_[idx] && ids_[idx] == id && (tick + id) % FAR_EVERY != 0) { // not due, so maybe not read: carried
+			view.vis_new.push_back({idx, id});
+			continue;
+		}
 		if (leaves_at == SIZE_MAX || nleave == LEAVE_UDP_IDS) {
 			if (leaves_at != SIZE_MAX) patch_count(out, leaves_at, (uint16_t)nleave), end(out, leaves_at);
 			leaves_at = begin(out, op::S_LEAVE);

@@ -129,7 +129,7 @@ class World : public NetHandler {
 		uint32_t gen = 0;
 		std::vector<uint32_t> sends, enters, chat_from;
 		std::vector<std::pair<uint32_t, std::pair<int8_t, int8_t>>> bobs;
-		std::vector<MInterval> cover; // the viewer's disk as Morton intervals (world.cpp disk_intervals)
+		std::vector<MInterval> cover, near; // the viewer's disk (155) and near disk (50) as Morton intervals
 		Tx tx;
 		uint64_t bytes = 0;
 	};
@@ -155,7 +155,7 @@ class World : public NetHandler {
 	std::unordered_map<uint32_t, size_t> conn_slot_;
 	std::unordered_map<uint32_t, std::pair<Session *, uint32_t>> pending_;
 	// grid
-	std::vector<uint32_t> start_, items_, gid_;
+	std::vector<uint32_t> start_, items_, gid_, chatters_;
 	std::vector<uint64_t> keys_;
 	std::vector<float> px_, py_;
 	std::vector<uint8_t> fl_;

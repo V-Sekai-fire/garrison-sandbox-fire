@@ -115,6 +115,15 @@ Players, one change each, in order, each kept only when frontier success rises:
   4,000 viewers no difference. The send's cost is the kernel's per datagram
   and already scales with threads (4.9 ms on 4, 3.1 ms on 8), so P3 does not
   run; the batch of 64 is a one-constant change kept for a later round.
+- **P2b** `scan_run2`, the view scan in two passes (Trust-Lean MicroC,
+  `server/lean/GarrisonScan.lean`): a straight-line pass writes one word a
+  candidate, which GCC vectorizes, then a compaction. Registered before its
+  run (operator: SIMT through Trust-Lean, "leantrust"). Simmed first on 5,000
+  players viewing one crowd, output equal to `scan_run` for every viewer:
+  2.3× at the server's `-O2`, 4.1× at `-O3 -march=x86-64-v3` (32-byte vectors).
+  `scan_run` is about 2% of server CPU, so a rise in s is not expected from it
+  alone; its gate is Lean's evaluator equal to `scanSpec` on the 400 seeded
+  runs and the C equal to those words (ASan, UBSan, planted lane).
 - **P4** the simulation per block: intents per port, the USE draws from
   (seed, tick, player), no colour lockstep.
 - **P5** port groups as processes, only if P2 to P4 leave cores idle.

@@ -102,4 +102,5 @@ Largest share and clearly legal first, one change a step, each judged by
 5. **#12, #13** threading.
 
 5x needs #1 to deliver its 3-5x on view work and #2 to #4 to roughly halve our
-send path; the rest are smaller. #16 and #20 are struck out: `setup.sh` may set sysctls only.
+send path; the rest are smaller. #16 and #20 are struck out: `setup.sh` may
+set sysctls only.

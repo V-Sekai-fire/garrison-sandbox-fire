@@ -44,7 +44,7 @@ Estimated gain is on our share of the tick; legality is against the rules
 | 3 | No heap allocation per reliable frame (`RelOut` `Buf` copies, `make_shared` broadcast chunks): one arena a tick | send_tick | 1.5x on it | yes | medium |
 | 4 | Connected socket a player (`SO_REUSEPORT` + `connect`): the route and address are cached, no `msg_name` | kernel send (`ip_route_output` 3.8%, lookups) | 5-15% of send | yes | medium |
 | 5 | Larger `sendmmsg` batches (32 → 256 or 1,024) | syscall entry | small | yes | small |
-| 6 | `io_uring` sends (`IORING_OP_SENDMSG`, SQPOLL): sends leave the tick threads | tick wall time; CPU moves to a kernel thread | wall 1.5x, CPU same | yes | large |
+| 6 | `io_uring` sends (`IORING_OP_SENDMSG`, SQPOLL): sends leave the tick threads; no UDP batch like `sendmmsg` (web) | tick wall time; CPU moves to a kernel thread | wall 1.5x, CPU same or worse | yes | large |
 | 7 | `SO_NO_CHECK` (no UDP checksum on IPv4) | `ip_make_skb` csum | small (ENA offloads) | yes | small |
 | 8 | `was_within`: a per-viewer bitset or sorted span instead of the history lookup | 4.4% | 2-4x on it | yes | small |
 | 9 | Emit in walk order (the tree is Morton order): no `sends_k` sort | sort ~1% | small | yes | small |
@@ -55,14 +55,44 @@ Estimated gain is on our share of the tick; legality is against the rules
 | 14 | Fewer bytes a record where the format allows (fixed by the harness; far rows already every 4th tick) | copy, NIC | small | yes | small |
 | 15 | `setup.sh` sysctls: busy poll, buffer caps (not `*_default`: on CI it reaches the bots) | kernel | small | yes (sysctl only) | small |
 | 16 | qdisc `noqueue`, XPS/RPS by `tc` or sysfs | qdisc lock (`_raw_spin_unlock_irqrestore` 4.6%) | 5-10% of send | unclear: not sysctl | small |
+| 19 | Watch the ENA PPS allowance (`ethtool -S`: `pps_allowance_exceeded`): AWS shapes, then drops, packets above an instance's PPS limit (web). At one datagram a player-tick, 22,000 players is 440,000 packets a second; if that is over the allowance, packet count is the ceiling, not CPU | measurement | decides 1 vs 4 | yes | small |
+| 20 | Byte queue limits (`enable_bql`) or a shorter Tx queue (`ethtool`, minimum 256): AWS's advice against PPS shaping (web) | Tx queueing | unknown | unclear: not sysctl | small |
+| 21 | `MSG_ZEROCOPY` / io_uring zerocopy send | copy | **negative**: costs more than a copy below about 16 KB (kernel docs, netdev) | yes | - |
+| 22 | More ENA queues (c6in.2xlarge has 8, its maximum; changing them needs the instance stopped) | Tx | none available | - | - |
 | 17 | Kernel bypass (AF_XDP, DPDK) | all of send | large | **no** (rule) | - |
 | 18 | Skip or merge ticks to a player | datagrams | large | **no** (20 Hz near records) | - |
+
+## From the web (2026-12-13)
+
+- GSO helps most when the socket is connected (no route lookup a packet):
+  backs #4. With GSO, `sendmmsg` adds little; our one GSO buffer a player is
+  already the common advice. No source benchmarks many destinations.
+- io_uring has no UDP batch like `sendmmsg`; its zerocopy send loses to a copy
+  for small packets (#6, #21).
+- AWS enforces a per-instance PPS limit, shaped then dropped, with ENA counters
+  to see it (#19, #20); c6in.2xlarge has 8 ENA queues.
+- Interest management: two radii (enter at one, leave at the other) is the
+  standard hysteresis, which we have (150/155). Shared per-cell snapshots (#1)
+  appear in no source: it is our idea, to be proven by the profile.
+
+Sources: [E2SAR UDP GSO issue](https://github.com/JeffersonLab/E2SAR/issues/202),
+[UDP GSO RFC](https://patchwork.ozlabs.org/project/netdev/cover/20180417200059.30154-1-willemdebruijn.kernel@gmail.com/#1895690),
+[modern Linux sockets](https://devork.be/blog/2023/11/modern-linux-sockets/),
+[HN on io_uring and UDP](https://news.ycombinator.com/item?id=45388971),
+[netdev: io_uring zerocopy](https://lists.openwall.net/netdev/2024/04/15/344),
+[MSG_ZEROCOPY](https://docs.kernel.org/6.7/networking/msg_zerocopy.html),
+[AWS Nitro tuning](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ena-nitro-perf.html),
+[ENA queues](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ena-queues.html),
+[Photon MMO](https://doc.photonengine.com/server/v4/applications/mmo/mmo-features),
+[Boulanger et al.](https://www.sable.mcgill.ca/~clump/papers/boulanger-06-comparing.pdf).
 
 ## Order
 
 Largest share and clearly legal first, one change a step, each judged by
 `profile_hold.sh` before and after on the same CPU set:
 
+0. **#19 first**: one ramp with `ethtool -S` on a c6in, to know whether the
+   ceiling is packets or CPU.
 1. **#1 shared per-cell blocks**, with #2 and #9 (the emit rewrite they share).
 2. **#3** allocation-free reliable frames.
 3. **#4** connected sockets, then #5.
@@ -70,4 +100,4 @@ Largest share and clearly legal first, one change a step, each judged by
 5. **#12, #13** threading.
 
 5x needs #1 to deliver its 3-5x on view work and #2 to #4 to roughly halve our
-send path; the rest are smaller. Ask before #16 (legality).
+send path; the rest are smaller. Ask before #16 and #20 (legality).

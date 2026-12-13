@@ -3,9 +3,15 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # vsrel (RFD66606-6005): the relational logic language, its compiler and
+    # runtime. It has no flake of its own; flake.lock pins the commit.
+    hidama-logic-language = {
+      url = "github:V-Sekai-fire/hidama-logic-language/19fc7671af2e82eb3b94bbc180c9af42b4175bd8";
+      flake = false;
+    };
   };
 
-  outputs = { self, nixpkgs, ... }:
+  outputs = { self, nixpkgs, hidama-logic-language, ... }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -38,6 +44,52 @@
           cp -a root/usr/include/foundationdb $out/include/
         '';
       };
+      # vsrel (RFD66606-6005, 6002): hidama-logic-language's compiler and runtime.
+      # The runtime's KanrenSlang kernel includes Slang's C++ prelude, so the
+      # release hidama-logic-language's CI pins provides its headers.
+      slangInclude = pkgs.runCommand "slang-2026.21-include" {
+        src = pkgs.fetchurl {
+          url = "https://github.com/shader-slang/slang/releases/download/v2026.21/slang-2026.21-linux-x86_64.tar.gz";
+          hash = "sha256-aR+TQeW+wJnuyX7jCoO8vvVBzuf+O03mioIdQvlQbC8=";
+        };
+      } ''
+        mkdir -p $out
+        tar xzf $src -C $out include
+      '';
+      relations = "${hidama-logic-language}/relations";
+      rtFlags = "-std=c++17 -O2 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -fno-exceptions -fno-rtti -I${slangInclude}/include";
+      # The native tools, as relations/tests/build.sh builds them: vsrel_to_json
+      # (.vsrel to graph JSON), vkrc (graph JSON to goal bytecode, or into a copy
+      # of the guest ELF) and vkr_native. vkr_native gets an 8x heap, as
+      # tools/braid/build.sh gives it: the braid's cycle searches outgrow the
+      # runtime's 24M words.
+      vsrel = pkgs.stdenv.mkDerivation {
+        pname = "vsrel";
+        version = "19fc767";
+        dontUnpack = true;
+        buildPhase = ''
+          g++ -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -DVSREL_MAIN ${relations}/compiler/vsrel.cpp -o vsrel_to_json
+          g++ -std=c++17 -O2 -Wall ${relations}/compiler/vkrc.cpp -o vkrc
+          sed -e 's/#define HEAP_WORDS (24u << 20)/#define HEAP_WORDS (192u << 20)/' \
+            -e 's/^\(\t*\)112u << 20,/\11024u << 20,/' \
+            ${relations}/runtime/vkr_runtime.cpp > vkr_runtime_big.cpp
+          grep -q 'HEAP_WORDS (192u << 20)' vkr_runtime_big.cpp
+          g++ ${rtFlags} -I${relations}/runtime -DVKR_NATIVE vkr_runtime_big.cpp -o vkr_native
+        '';
+        installPhase = ''
+          install -Dm755 -t $out/bin vsrel_to_json vkrc vkr_native
+        '';
+      };
+      # vsrel-guest: the runtime as an RV64gc static ELF with no libc, for FlowRV
+      # and godot-sandbox; vkrc writes a program's bytecode into a copy of it.
+      rv = pkgs.pkgsCross.riscv64.buildPackages.gcc;
+      vsrelGuest = pkgs.runCommand "vsrel-guest-19fc767" { nativeBuildInputs = [ rv pkgs.file ]; } ''
+        riscv64-unknown-linux-gnu-g++ ${rtFlags} -fno-threadsafe-statics -march=rv64gc -mabi=lp64d \
+          -fno-builtin -fno-pie -no-pie -static -nostdlib -ffp-contract=off -fno-stack-protector \
+          -o vkr_guest.elf ${relations}/runtime/vkr_runtime.cpp -lgcc
+        file vkr_guest.elf | grep -q 'ELF 64-bit LSB executable, UCB RISC-V, RVC, double-float ABI.*statically linked'
+        install -Dm755 vkr_guest.elf $out/lib/vkr_guest.elf
+      '';
       # Godot 4.8 (official 4.8-stable, 2026-12-10) for the web client; nixpkgs
       # carries 4.7. The Linux editor, pinned by Godot's published SHA-512; it
       # links only libc and libm and loads fontconfig at run time.
@@ -96,13 +148,15 @@
       };
     in
     {
-      packages.${system} = { inherit foundationdb godot godotWebTemplate godotVrm godetteVrm; };
+      packages.${system} = { inherit foundationdb godot godotWebTemplate godotVrm godetteVrm vsrel; vsrel-guest = vsrelGuest; };
       # install.sh realises this shell once as root and writes its environment
       # for build.sh and run.sh: g++ (the stdenv's), FoundationDB 8.0.1's client
-      # library and headers, and fdbserver/fdbcli for run.sh's own cluster.
+      # library and headers, fdbserver/fdbcli for run.sh's own cluster, and vsrel
+      # (vsrel_to_json, vkrc, vkr_native; VSREL_GUEST names the RV64gc guest ELF).
       devShells.${system}.default = pkgs.mkShell {
         name = "garrison-devshell";
-        packages = [ foundationdb godot ];
+        packages = [ foundationdb godot vsrel ];
+        VSREL_GUEST = "${vsrelGuest}/lib/vkr_guest.elf";
         GODOT_WEB_TEMPLATE = godotWebTemplate;
         GODOT_VRM = godotVrm;
         GODETTE_VRM = godetteVrm;

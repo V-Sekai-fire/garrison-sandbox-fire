@@ -23,9 +23,9 @@ func _ready() -> void:
 	plane.material = gm
 	ground.mesh = plane
 	add_child(ground)
-	var crowd := MultiMeshInstance3D.new()
-	crowd.set_script(load("res://crowd.gd"))
-	add_child(crowd)
+	var figs := Node3D.new()
+	figs.set_script(load("res://figures.gd"))
+	add_child(figs)
 	for i in 9:
 		var box := MeshInstance3D.new()
 		var bm := BoxMesh.new()

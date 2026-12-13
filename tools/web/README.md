@@ -33,8 +33,22 @@ Three checks, each measured:
    median on the desk's GPU (the frame cap), 6 to 8 fps on software rendering
    (SwiftShader), the floor for a machine without a GPU.
 
-Not measured: skinned VRM figures (the spike's figures are static capsules;
-skinned meshes cost far more, so distant figures need instancing and coarse
-LODs), the WebSocket transport through the bridge to the server, the download
+4. **Skinned VRM figures (godot-vrm).** V-Sekai-fire/godot-vrm (release
+   2.1.1, MIT) comes from the flake (`godotVrm`, pinned to its commit; its
+   tarball ships only `addons/`), and `export.sh` copies its addons into a
+   scratch copy of `client/`, with its CC BY sample "Low-Poly Godette" by
+   SirRichard94 (`godetteVrm`, fetched on its own at the same commit) as the
+   stand-in figure; nothing of either is committed here. In the web build
+   Godette's Face and Body draw with MToon
+   (`res://addons/Godot-MToon-Shader/mtoon.gdshader`) on the Compatibility
+   renderer, and her GodotLogo and Backpack with StandardMaterial3D, as her
+   VRM data declares (`VRM/MToon` and `VRM_USE_GLTFSHADER`); the importer's two
+   "has no replacement material" errors are cosmetic. 100 skinned Godettes, a
+   bone swinging on each every frame: 41 to 47 fps on the desk's GPU at
+   1280 x 720 (1,250 static capsules: 60). So skinning is the budget: full
+   skinned VRM only near the camera (within 50 units there are about 139 at
+   25,000 players), the rest instanced or coarse.
+
+Not measured: the WebSocket transport through the bridge to the server, the download
 time of the 32 MB `index.wasm` (the bridge serves it uncompressed), and a
 browser other than Chromium.

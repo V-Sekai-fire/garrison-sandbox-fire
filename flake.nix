@@ -78,9 +78,25 @@
           ${godotRelease}/Godot_v4.8-stable_export_templates.tpz \
           get templates/web_nothreads_release.zip $out
       '';
+      # godot-vrm (V-Sekai-fire's fork, release 2.1.1, MIT): VRM import and the
+      # MToon shader for Godot. tools/web/export.sh copies its addons into a scratch
+      # copy of client/, so no addon or sample model is committed here.
+      godotVrm = pkgs.fetchFromGitHub {
+        owner = "V-Sekai-fire";
+        repo = "godot-vrm";
+        rev = "dfadba0dfb11ea39d53f667d7613bc8c7aa9bcd2";
+        hash = "sha256-J7om+xIXRbtQqzL2dl356CBBcvJV1Fr02PAQra46gP0=";
+      };
+      # The spike's test figure: godot-vrm's sample "Low-Poly Godette" by
+      # SirRichard94 (CC BY), outside the fork's tarball (export-ignore), so
+      # fetched on its own at the same commit. A stand-in for Garrison's own art.
+      godetteVrm = pkgs.fetchurl {
+        url = "https://raw.githubusercontent.com/V-Sekai-fire/godot-vrm/dfadba0dfb11ea39d53f667d7613bc8c7aa9bcd2/vrm_samples/Godette_vrm_v4.vrm";
+        hash = "sha256-CwCPYMgI6xyDeBxlDmVKcNUSV0ky44Z/gGCcYtcFLGw=";
+      };
     in
     {
-      packages.${system} = { inherit foundationdb godot godotWebTemplate; };
+      packages.${system} = { inherit foundationdb godot godotWebTemplate godotVrm godetteVrm; };
       # install.sh realises this shell once as root and writes its environment
       # for build.sh and run.sh: g++ (the stdenv's), FoundationDB 8.0.1's client
       # library and headers, and fdbserver/fdbcli for run.sh's own cluster.
@@ -88,6 +104,8 @@
         name = "garrison-devshell";
         packages = [ foundationdb godot ];
         GODOT_WEB_TEMPLATE = godotWebTemplate;
+        GODOT_VRM = godotVrm;
+        GODETTE_VRM = godetteVrm;
         shellHook = ''
           echo "g++ $(g++ -dumpfullversion) | $(fdbserver --version | head -1)"
         '';

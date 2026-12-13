@@ -1063,24 +1063,12 @@ void World::build_views() {
 	});
 }
 
-// Every live viewer once, on the pool, by the schedule the tuning flags pick (spike 6003-001): --views-by-block
-// hands out the blocks of colour_blocks (contiguous Morton ranges of players) from a shared counter, so a thread
-// that finishes takes the next block; --view-chunk N hands out the viewers N at a time; neither splits them evenly
-// by count over the threads, as before.
+// Every live viewer once, on the pool (spike 6003-001): --view-chunk N hands out the viewers N at a time from a
+// shared counter; by default they are split evenly by count over the threads. Handing out whole colour blocks
+// instead (--views-by-block) tied with the default on 8 seeds at 6,000 players, so it was dropped (CHANGELOG).
 template <typename Fn>
 void World::each_viewer(Fn fn) {
-	if (views_by_block_ && blocks_used > 0) {
-		std::atomic<size_t> next{0};
-		size_t nb = (size_t)blocks_used;
-		pool_.parallel_for((size_t)pool_.threads(), [&](size_t, size_t, int th) {
-			Scratch &sc = scratch_[(size_t)th];
-			for (size_t b; (b = next.fetch_add(1, std::memory_order_relaxed)) < nb;)
-				for (size_t j = block_start_[b]; j < block_start_[b + 1]; j++) {
-					size_t v = (uint32_t)bkeys_[j];
-					if (v < alive_.size() && alive_[v] && players_[v]) fn(v, sc);
-				}
-		});
-	} else if (view_chunk_ > 0) {
+	if (view_chunk_ > 0) {
 		std::atomic<size_t> next{0};
 		size_t n = live_.size(), c = view_chunk_;
 		pool_.parallel_for((size_t)pool_.threads(), [&](size_t, size_t, int th) {

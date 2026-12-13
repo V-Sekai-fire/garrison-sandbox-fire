@@ -110,8 +110,7 @@ int main(int argc, char **argv) {
 	w.plant_dup_ = atoi(arg(argc, argv, "--plant-dup", "0")) != 0;
 	w.plant_slow_ = (uint32_t)atoi(arg(argc, argv, "--plant-slow", "0"));
 	w.plant_split_ = (uint32_t)atoi(arg(argc, argv, "--plant-split", "0")); // tools/gold planted defect
-	w.views_by_block_ = atoi(arg(argc, argv, "--views-by-block", "0")) != 0; // spike 6003-001
-	w.view_chunk_ = (size_t)atoi(arg(argc, argv, "--view-chunk", "0"));
+	w.view_chunk_ = (size_t)atoi(arg(argc, argv, "--view-chunk", "0")); // spike 6003-001
 	w.block_cost_ = atoi(arg(argc, argv, "--block-cost", "0")) != 0; // spike 6003-002
 	w.tree_leaf_ = (uint32_t)std::max(1, atoi(arg(argc, argv, "--tree-leaf", "8")));
 	if (const char *g = arg(argc, argv, "--spawn-gather", nullptr); g && *g) // stress: --spawn-gather X,Y

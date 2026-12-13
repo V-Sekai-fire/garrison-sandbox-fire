@@ -38,6 +38,15 @@ Players:
   violations on two seeds; a planted near radius of 40 caught (28.6M missed
   near rows). Candidates touched 0.78 of today's scan with the leave pass,
   about 0.26 of today's scan plus stamp and diff.
+  Result (D8, back to back on the desk): the official check CONFORMANT (near
+  0 of 90,745 and far 0 of 328,162 missed); the 8,000 hold passes (tick
+  jitter p95 20 / p99 26 ms); CPU per player tick 16.34 µs against main's
+  16.62 (−1.7%, inside the 5% spread): not kept. The survey ticks touch two
+  circles with a history lookup a candidate, which takes most of what the
+  near-only ticks save; `build_view` fell from 31.9% to 27.6% of the CPU.
+  The send path is 56% of the CPU (about 9.3 µs a player tick), at 38.5 KB a
+  player a second against the leader's 64.5 KB at 22,000: per byte, about 3
+  to 4 times the leader's, so the send path is the next level.
 
 ## Round 3 (2026-12-12): the tick's serial path, FDB kept; written before the run
 

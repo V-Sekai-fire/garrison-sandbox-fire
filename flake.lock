@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "hidama-flowrv": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797009271,
+        "narHash": "sha256-9bCfmF84LLt6CpwX8KE9JeG9kou8hTKpUkNIWhNf+Qw=",
+        "owner": "V-Sekai-fire",
+        "repo": "hidama-flowrv",
+        "rev": "4cceee2c4a7a20e95455684830fbeaebd408cca0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "V-Sekai-fire",
+        "repo": "hidama-flowrv",
+        "rev": "4cceee2c4a7a20e95455684830fbeaebd408cca0",
+        "type": "github"
+      }
+    },
     "hidama-logic-language": {
       "flake": false,
       "locked": {
@@ -35,6 +52,7 @@
     },
     "root": {
       "inputs": {
+        "hidama-flowrv": "hidama-flowrv",
         "hidama-logic-language": "hidama-logic-language",
         "nixpkgs": "nixpkgs"
       }

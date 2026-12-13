@@ -2,8 +2,8 @@
 # The phased far-band scan, checked with vsrel against the visibility rules
 # (docs/CORE.md): every run of one viewer and one other player over 6 ticks, in
 # 32 cases (phase, band at tick 0, visible before it). Answers are runs that
-# break a rule. Usage: check.sh <dir>, where tools/braid/build.sh <dir> built
-# vsrel_to_json, vkrc and vkr_native.
+# break a rule. Usage: check.sh <dir>, where <dir> holds vsrel_to_json, vkrc and
+# vkr_native (nix build .#vsrel: its bin/).
 set -eu
 B=$1; D=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d)
 DUES=("[#'y, #'n, #'n, #'n, #'y, #'n]" "[#'n, #'n, #'n, #'y, #'n, #'n]" "[#'n, #'n, #'y, #'n, #'n, #'n]" "[#'n, #'y, #'n, #'n, #'n, #'y]")

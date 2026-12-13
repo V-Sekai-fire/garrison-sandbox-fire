@@ -84,6 +84,12 @@ rather than removing it. The cells and halos are the AABBs of Morton runs.
   1,200: 324 per-player tests and 438 bulk rows a viewer tick against main's
   1,180-candidate scan plus two passes over a 1,000-player visible set.
   Kept when it passes the gate and CPU a player tick falls beyond the spread.
+- Result (desk, empty network namespace, 8,000 holds alternating with main
+  2174926): node 13.70 and 13.11 µs a player tick, main 16.17 and 15.61; mean
+  13.41 against 15.89, −15.6%, beyond the spread. Both pass (node p99 26 and
+  25 ms, main 28 and 27). Official conformance check: CONFORMANT, near 0 of
+  138,879 and far 0 of 622,766 missed, 0 of 40,473 records beyond 155, 0
+  wrong. Kept: `run.sh` runs `--history-vis 3`.
 
 ### Round 4, level 2 (2026-12-13): the serial path to zero, FDB tuned; D8 in an empty network namespace
 

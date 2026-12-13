@@ -142,8 +142,12 @@ void Udp::poll_until(int64_t deadline_ns, NetHandler &h) {
 			last_sweep_ = now;
 			sweep(h);
 		}
-		if (now >= deadline_ns) return;
-		int ms = (int)((deadline_ns - now + 999'999) / 1'000'000);
+		// A late tick still drains every ready socket once (a zero wait) before it returns: returning first
+		// starves the receive while the server runs behind, the socket buffers overflow, every session's
+		// last_rx goes stale and all of them time out together (round 3, seed 19), and a USE waits unread
+		// (the late USE answers).
+		bool late = now >= deadline_ns;
+		int ms = late ? 0 : (int)((deadline_ns - now + 999'999) / 1'000'000);
 		if (ms > 20) ms = 20;
 		int k = epoll_wait(ep_, evs, 32, ms);
 		for (int e = 0; e < k; e++) {
@@ -169,6 +173,7 @@ void Udp::poll_until(int64_t deadline_ns, NetHandler &h) {
 				if (r < 64) break;
 			}
 		}
+		if (late) return;
 	}
 }
 

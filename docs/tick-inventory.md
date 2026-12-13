@@ -8,11 +8,12 @@ sim and 28.7 ms fanout per tick on 2 threads (about 5.9 µs a player-tick).
 
 `tools/ci/profile_hold.sh`, main b3caa34, seed 42, 5,048 players held. The
 server used 1.81 CPUs (5,557 samples at 199 Hz over 15 s). Each sample is put
-in one bucket, its innermost owner (exclusive), so the shares add up:
+in one bucket, its innermost owner (exclusive), so the shares add up. 33.3% of
+all samples were the bots' loopback receive and the desk's netfilter, not GA's:
+left out below.
 
 | Share of all | Share of GA's | Where |
 | -------------: | --------------: | ------- |
-| ~~33.3%~~ | - | ~~loopback delivery into the bots' sockets and the desk's netfilter, inside GA's `sendmmsg`~~ |
 | 16.4% | 24.6% | kernel send path to the device (`udp_sendmsg`, `ip_make_skb`, route, qdisc) |
 | 15.8% | 23.7% | `World::build_view_node`, `was_within` (the AOI walk) |
 | 9.0% | 13.4% | `TickPool` spinning and `sched_yield` (threads waiting, burning CPU) |
@@ -94,37 +95,24 @@ more, and past them the wire binds, not CPU.
 | Connected sockets, io_uring, zerocopy | no | no | no | no |
 | Rejected by measurement | tiles 36-38 ms, neighbourhood reuse 34.44 ms, reader thread slower, `-O3 -flto` worse | - | - | - |
 
-## The inventory
+## The inventory: the critical path
 
-Estimated gain is on GA's share of the tick; legality is against the rules
-(`docs/CORE.md` in the challenge) and AWS policy. ~~Struck out~~: out of GA's
-control (the rules, the harness's wire format, AWS, or a setting that is not
-a sysctl).
+Each row is a leader's technique (the owner's rule: if a leader has done it,
+it gets more priority) or the measurement that decides the ceiling. Estimated
+gain is on GA's share of the tick. Everything else is in
+[the off-path inventory](tick-inventory-off-path.md).
 
 | # | Way | Where it cuts | Est. gain | Legal | Cost |
 | --: | ----- | --------------- | ----------- | ------- | ------ |
 | 1 | ~~Shared per-cell STATE blocks~~ (Hell Casino measured tile grouping slower: 36-38 ms against 34.25). Instead, **direct row gather** (all three leaders): per-cell occupied bounds, 32-wide SIMD circle masks at edge cells, enter/leave from bit diffs of the mask now against 4 ticks ago, spans copied into the packet | AOI walk + emit (35.9% of GA's) | 3-4x on view work (HC: 44.38 → 19.29 ms) | yes | large |
 | 2 | Write records straight into the datagram buffer (no `view.unrel` then `Packer` copy) | emit + send_tick | 1.3x on those | yes | medium |
 | 3 | No heap allocation per reliable frame (`RelOut` `Buf` copies, `make_shared` broadcast chunks): one arena a tick | send_tick | 1.5x on it | yes | medium |
-| 4 | Connected socket a player (`SO_REUSEPORT` + `connect`): the route and address are cached, no `msg_name` | kernel send (`ip_route_output` 3.8%, lookups) | 5-15% of send | yes | medium |
 | 5 | Larger `sendmmsg` batches (32 → 64 HC, 128 DB), `UDP_SEGMENT` set once on the socket (DB) | syscall entry | small (HC: calls halved, CPU under 1%) | yes | small |
-| 6 | `io_uring` sends (`IORING_OP_SENDMSG`, SQPOLL): sends leave the tick threads; no UDP batch like `sendmmsg` (web) | tick wall time; CPU moves to a kernel thread | wall 1.5x, CPU same or worse | yes | large |
-| 7 | `SO_NO_CHECK` (no UDP checksum on IPv4) | `ip_make_skb` csum | small (ENA offloads) | yes | small |
 | 8 | `was_within`: a per-viewer bitset or sorted span instead of the history lookup | 4.4% | 2-4x on it | yes | small |
-| 9 | Emit in walk order (the tree is Morton order): no `sends_k` sort | sort ~1% | small | yes | small |
 | 10 | AVX-512 distance tests in the leaf loops (c6in has AVX-512) | view walk | 1.5-2x on leaves | yes | medium |
-| 11 | Far ring by temporal coherence: re-test only players near the 150 edge | view walk on due ticks | 2x on far work | yes | medium |
 | 12 | `TickPool`: block (condvar or spin-then-park), not spin and `sched_yield` (all three leaders) | pool 13.4% of GA's | 4x on it | yes | small |
 | 13 | Sender threads: workers pack into recycled per-port blocks, sender threads `sendmmsg` them while packing goes on (HC, DB) | tick wall time; the kernel send leaves the critical path | wall 1.3-1.6x | yes | medium |
-| ~~14~~ | ~~Fewer bytes a record where the format allows (fixed by the harness; far rows already every 4th tick)~~ | ~~copy, NIC~~ | ~~small~~ | ~~yes~~ | ~~small~~ |
-| 15 | `setup.sh` sysctls: busy poll, buffer caps (not `*_default`: on CI it reaches the bots) | kernel | small | yes (sysctl only) | small |
-| ~~16~~ | ~~qdisc `noqueue`, XPS/RPS by `tc` or sysfs~~ | ~~qdisc lock (`_raw_spin_unlock_irqrestore` 4.6%)~~ | ~~5-10% of send~~ | ~~unclear: not sysctl~~ | ~~small~~ |
 | 19 | Watch the ENA PPS allowance (`ethtool -S`: `pps_allowance_exceeded`): AWS shapes, then drops, packets above an instance's PPS limit (web). At one datagram a player-tick, 22,000 players is 440,000 packets a second; if that is over the allowance, packet count is the ceiling, not CPU | measurement | decides 1 vs 4 | yes | small |
-| ~~20~~ | ~~Byte queue limits (`enable_bql`) or a shorter Tx queue (`ethtool`, minimum 256): AWS's advice against PPS shaping (web)~~ | ~~Tx queueing~~ | ~~unknown~~ | ~~unclear: not sysctl~~ | ~~small~~ |
-| 21 | `MSG_ZEROCOPY` / io_uring zerocopy send | copy | **negative**: costs more than a copy below about 16 KB (kernel docs, netdev) | yes | - |
-| ~~22~~ | ~~More ENA queues (c6in.2xlarge has 8, its maximum; changing them needs the instance stopped)~~ | ~~Tx~~ | ~~none available~~ | - | - |
-| ~~17~~ | ~~Kernel bypass (AF_XDP, DPDK)~~ | ~~all of send~~ | ~~large~~ | ~~**no** (rule)~~ | - |
-| ~~18~~ | ~~Skip or merge ticks to a player~~ | ~~datagrams~~ | ~~large~~ | ~~**no** (20 Hz near records)~~ | - |
 
 ## Estimates for what is open
 
@@ -136,37 +124,21 @@ brackets:
 | --: | ----- | -------------- | ------: | ------: |
 | 12 | futex wait, no spin | pool 13.4% | 3% | 10.4 (8-12) |
 | 1 | direct row gather (leaders) | AOI walk 23.7% | 7% | 16.7 (12-18) |
-| 2, 9 | write into the datagram, emit in walk order | emit 12.2% | 6% | 6.2 (4-8) |
+| 2 | write into the datagram | emit 12.2% | 6% | 6.2 (4-8) |
 | 3 | no allocation per reliable frame | send_tick 9.7% | 5% | 4.7 (3-6) |
-| 4, 5, 7 | connected sockets, bigger batches, no UDP checksum | kernel send 24.6% | 21% | 3.6 (2-6) |
-| 8, 10, 11 | was_within, AVX-512, temporal far ring | AOI walk after #1 | - | 1-3 |
-| 6, 13 | io_uring sends, pipelining | wall time only | - | 0 CPU |
-| 15 | sysctls | kernel | - | ~0 CPU |
+| 8, 10 | bit-diff enter/leave, SIMD edge masks (with #1) | AOI walk after #1 | - | 1-3 |
 | 19 | PPS allowance | measurement | - | decides the ceiling |
-| | **all of the above** | 100% | **about 55%** | **1.8x (1.5-2.2x)** |
+| 5 | batches of 64-128, `UDP_SEGMENT` on the socket | kernel send 24.6% | 24% | 0.5 (0-1) |
+| 13 | sender threads | wall time | - | 0 CPU; the kernel send leaves the critical path |
+| | **the critical path** | 100% | **about 58%** | **1.7x (1.5-2.0x)** |
 
-What this says: the open rows give about 1.8x, not 5x. The floor is what no
-row touches: GA's kernel send (about 21% after #4), receive (6.6%), FDB
-(6.5%), grid (2.3%), about 36% together. Even with the AOI walk, emit, packing
-and spinning at zero, GA's CPU per player-tick falls at most 2.8x. 5x needs a
-new idea for the kernel send and receive (one datagram a player a tick is the
-rules' minimum), or counting wall time instead of CPU, where #6 and #13 move
-work off the tick's critical path.
-
-## From the web (2026-12-13)
-
-- GSO helps most when the socket is connected (no route lookup a packet):
-  backs #4. With GSO, `sendmmsg` adds little; GA's one GSO buffer a player is
-  already the common advice. No source benchmarks many destinations.
-- io_uring has no UDP batch like `sendmmsg`; its zerocopy send loses to a copy
-  for small packets (#6, #21).
-- AWS enforces a per-instance PPS limit, shaped then dropped, with ENA counters
-  to see it (#19, #20); c6in.2xlarge has 8 ENA queues.
-- Interest management: two radii (enter at one, leave at the other) is the
-  standard hysteresis, which GA has (150/155). Shared per-cell snapshots (#1)
-  appear in no source: it was GA's idea, to be proven by the profile.
-
-Sources: `CITATION.cff` (references) at the repository root.
+What this says: the critical path gives about 1.7x of CPU, not 5x. The floor is
+what no row touches: GA's kernel send (about 24%), receive (6.6%), FDB (6.5%),
+grid (2.3%), about 39% together. Even with the AOI walk, emit, packing and
+spinning at zero, GA's CPU per player-tick falls at most 2.5x. 5x needs a new
+idea for the kernel send and receive (one datagram a player a tick is the rules'
+minimum), or counting wall time instead of CPU, where #13 moves the kernel send
+off the tick's critical path.
 
 ## Order
 
@@ -181,8 +153,7 @@ by `profile_hold.sh` before and after on the same CPU set:
    SIMD edge masks (HC, DB): the AOI walk, 23.7% of GA's.
 4. **#13** sender threads (HC, DB), with **#5** batches of 64-128 and
    `UDP_SEGMENT` on the socket (DB).
-5. Then what no leader has done: **#4** connected sockets, **#7**, **#11**.
-6. **#19** on a c6in (needs the owner's approval): whether the ceiling is
+5. **#19** on a c6in (needs the owner's approval): whether the ceiling is
    packets or CPU.
 
 Leaders' work alone (#12, #2, #3, #1, #13, #5) is about 1.7x of GA's CPU and

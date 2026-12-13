@@ -86,7 +86,7 @@ jobs:
   tide-bot:
     needs: changes
     # a docs-only pull request runs nothing here but `changes`
-    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.server == 'true')
+    if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -316,8 +316,9 @@ jobs:
           path: out/gold/
 
   # Which of the Lean build and the braid a pull request touches.
+  # Runs on every event, so no job downstream of it is skipped by a skipped ancestor: off a pull request (a push to
+  # main, a manual run) it reports the server changed and Lean and the braid unchanged, as before.
   changes:
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -330,6 +331,10 @@ jobs:
           fetch-depth: 0
       - id: f
         run: |
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            printf 'lean=false\nbraid=false\nserver=true\n' >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
           d=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "lean=$(grep -qE '^(server/lean/|server/src/(morton2d|scan_run)_gen\.|tools/scan/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "braid=$(grep -qE '^(tools/braid/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
@@ -339,7 +344,7 @@ jobs:
   # the server or how it is built and run; the lanes above run seed 1 only, 65 s.
   gate:
     needs: [tide-bot, changes]
-    if: needs.changes.outputs.server == 'true'
+    if: github.event_name == 'pull_request' && needs.changes.outputs.server == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:

@@ -136,7 +136,7 @@ placed:
 	if (born_.size() <= slot) born_.resize(slot + 1, 0);
 	born_[slot] = tick;
 	View &v = views_[slot];
-	v.vis.clear(), v.out.clear(), v.events.clear(), v.unrel.clear();
+	v.vis.clear(), v.out.clear(), v.events.clear(), v.unrel.clear(), v.rows.clear();
 	Player p;
 	p.sess = s;
 	p.best_wh.assign(game().species.size(), 0);
@@ -168,7 +168,7 @@ void World::remove_player(size_t slot) {
 	next_event_[slot] = NONE;
 	chat_idx_[slot] = NONE;
 	View &v = views_[slot];
-	v.vis.clear(), v.out.clear(), v.events.clear(), v.unrel.clear();
+	v.vis.clear(), v.out.clear(), v.events.clear(), v.unrel.clear(), v.rows.clear();
 	free_.push_back(slot);
 	online--;
 }
@@ -1108,7 +1108,10 @@ void World::send_views() {
 			size_t v = live_[k];
 			if (!players_[v]) continue; // ghosts have no session
 			View &view = views_[v];
-			sc.bytes += udp_.send_tick(sc.tx, players_[v]->sess, view.events, bchunks, view.out, view.unrel, tick);
+			static_assert(sizeof(srec_[0]) == STATE_RECORD, "srec_ rows are packed 13-byte records");
+		Udp::Rows rows{srec_.empty() ? nullptr : srec_[0].data(), view.rows.data(), view.rows.size()};
+		sc.bytes += udp_.send_tick(sc.tx, players_[v]->sess, view.events, bchunks, view.out, rows, view.unrel, tick);
+		view.rows.clear();
 			view.events.clear(), view.out.clear(), view.unrel.clear();
 		}
 		if (!(plant_unflushed_ && th == 1)) udp_.flush(sc.tx); // planted defect (tools/lanes: unflushed)
@@ -1501,24 +1504,7 @@ void World::emit_view(size_t v, Scratch &sc) {
 		end(out, a);
 	}
 	Buf &st = view.unrel;
-	for (size_t i = 0; i < sends_.size(); i += STATE_MAX_RECORDS) {
-		size_t m = std::min(STATE_MAX_RECORDS, sends_.size() - i);
-		size_t a = begin(st, op::S_STATE);
-		put(st, tick), put(st, (uint16_t)m);
-		// the same rows in the same order as one copy a record by player index, but as runs: players
-		// consecutive in Morton order are consecutive in srec_, so each run is one memcpy
-		size_t at = st.size();
-		st.resize(at + m * STATE_RECORD);
-		uint8_t *dst = st.data() + at;
-		for (size_t j = i; j < i + m;) {
-			size_t r = j + 1;
-			while (r < i + m && sends_k[r] == sends_k[r - 1] + 1) r++;
-			std::memcpy(dst, srec_[sends_k[j]].data(), (r - j) * STATE_RECORD);
-			dst += (r - j) * STATE_RECORD;
-			j = r;
-		}
-		end(st, a);
-	}
+	view.rows.swap(sends_k); // the STATE rows go to the send path as indices; Udp writes them once (round 5, P1)
 	bobs_.clear();
 	for (uint32_t q : sends_)
 		if (bob_[q].first || bob_[q].second) bobs_.push_back({ids_[q], bob_[q]});

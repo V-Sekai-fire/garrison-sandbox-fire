@@ -52,6 +52,7 @@ struct Player {
 struct View {
 	std::vector<std::pair<uint32_t, uint32_t>> vis, vis_new;
 	Buf out, unrel, events;
+	std::vector<uint32_t> rows; // node and history modes: this tick's STATE rows as Morton indices into srec_
 };
 
 class World : public NetHandler {

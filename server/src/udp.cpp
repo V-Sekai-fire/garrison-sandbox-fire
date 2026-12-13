@@ -1,6 +1,7 @@
 #include "udp.hpp"
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <arpa/inet.h>
 #include <cerrno>
 #include <cstdio>
@@ -380,6 +381,50 @@ struct Packer {
 		buf.insert(buf.end(), body.begin(), body.end());
 		n++;
 	}
+	// STATE frames of rows (indices into srec, 13-byte records), the same bytes unrel() writes for the same frames
+	// (each frame at most STATE_MAX_RECORDS records, whole when it fits, else split by what fits), with the records
+	// copied straight from srec in runs of consecutive indices: one copy of a row instead of two.
+	static void copy_rows(uint8_t *dst, const uint8_t *srec, const uint32_t *idx, size_t k) {
+		for (size_t j = 0; j < k;) {
+			size_t r = j + 1;
+			while (r < k && idx[r] == idx[r - 1] + 1) r++;
+			std::memcpy(dst, srec + (size_t)idx[j] * STATE_RECORD, (r - j) * STATE_RECORD);
+			dst += (r - j) * STATE_RECORD;
+			j = r;
+		}
+	}
+	void state_rows(uint32_t tick, const uint8_t *srec, const uint32_t *idx, size_t n) {
+		constexpr size_t STATE_HDR = 3 + 4 + 2;
+		auto frame = [&](const uint32_t *ix, size_t k) {
+			put<uint16_t>(buf, (uint16_t)(1 + 4 + 2 + k * STATE_RECORD));
+			buf.push_back(op::S_STATE);
+			put(buf, tick);
+			put<uint16_t>(buf, (uint16_t)k);
+			size_t at = buf.size();
+			buf.resize(at + k * STATE_RECORD);
+			copy_rows(buf.data() + at, srec, ix, k);
+		};
+		for (size_t i = 0; i < n; i += STATE_MAX_RECORDS) {
+			size_t m = std::min(STATE_MAX_RECORDS, n - i);
+			if (STATE_HDR + m * STATE_RECORD <= room()) {
+				frame(idx + i, m);
+				continue;
+			}
+			const uint32_t *ix = idx + i;
+			size_t left = m;
+			while (left) {
+				size_t fit = room() > STATE_HDR ? (room() - STATE_HDR) / STATE_RECORD : 0;
+				if (fit == 0) {
+					next();
+					continue;
+				}
+				size_t k = std::min(fit, left);
+				frame(ix, k);
+				ix += k;
+				left -= k;
+			}
+		}
+	}
 	void unrel(const Buf &frames) {
 		constexpr size_t STATE_HDR = 3 + 4 + 2;
 		size_t p = 0;
@@ -464,7 +509,7 @@ Buf Udp::take_buf(Tx &tx) {
 }
 
 uint64_t Udp::send_tick(Tx &tx, Session *s, const Buf &events, const std::vector<Shared> &bcast, const Buf &rel,
-                        const Buf &unrel, uint32_t tick) {
+                        Rows rows, const Buf &unrel, uint32_t tick) {
 	if (tx.queues.size() < socks_.size()) tx.queues.resize(socks_.size());
 	auto add = [&](RelOut &&m) {
 		s->out_bytes += m.bytes().size();
@@ -487,9 +532,38 @@ uint64_t Udp::send_tick(Tx &tx, Session *s, const Buf &events, const std::vector
 		pk.rel(m.seq, m.bytes());
 		m.sent_tick = tick;
 	}
+	if (rows.n) pk.state_rows(tick, rows.srec, rows.idx, rows.n);
 	pk.unrel(unrel);
 	stats.state_records += pk.recs;
 	size_t segs = pk.finish();
+#ifdef GARRISON_CHECK_ROWS
+	{ // the old path: the rows as STATE frames in front of unrel, packed by unrel(): the datagrams must be equal
+		Buf old;
+		for (size_t i = 0; i < rows.n; i += STATE_MAX_RECORDS) {
+			size_t m = std::min(STATE_MAX_RECORDS, rows.n - i);
+			put<uint16_t>(old, (uint16_t)(1 + 4 + 2 + m * STATE_RECORD));
+			old.push_back(op::S_STATE);
+			put(old, tick), put<uint16_t>(old, (uint16_t)m);
+			for (size_t j = i; j < i + m; j++) {
+				const uint8_t *r = rows.srec + (size_t)rows.idx[j] * STATE_RECORD;
+				old.insert(old.end(), r, r + STATE_RECORD);
+			}
+		}
+		old.insert(old.end(), unrel.begin(), unrel.end());
+		Buf b2;
+		Packer p2(b2, s->id, s->recv_next, tick, s->next_seq);
+		for (auto &m : s->out)
+			if (m.sent_tick == tick) p2.rel(m.seq, m.bytes());
+		p2.unrel(old);
+		size_t s2 = p2.finish();
+		static std::atomic<uint64_t> checked{0};
+		if (s2 != segs || b2 != buf) {
+			fprintf(stderr, "ROWS MISMATCH tick %u session %u: %zu against %zu bytes\n", tick, s->id, buf.size(), b2.size());
+			abort();
+		}
+		if ((checked.fetch_add(1) & 0xffff) == 0) fprintf(stderr, "rows checked %llu datagram sets\n", (unsigned long long)checked.load());
+	}
+#endif
 	uint64_t total = buf.size();
 	if (segs <= MAX_SEGS) {
 		push(tx, Out{s->sock, s->addr, std::move(buf), segs});
@@ -526,10 +600,11 @@ void Udp::flush_one(Tx &tx, size_t si) {
 }
 
 void Udp::send_batch(size_t si, std::vector<Out> &q) {
-	std::vector<mmsghdr> msgs;
-	std::vector<iovec> iovs;
-	std::vector<std::array<uint64_t, 4>> cms;
-	std::vector<size_t> segs;
+	thread_local std::vector<mmsghdr> msgs; // reused across calls on this thread: no allocation a batch
+	thread_local std::vector<iovec> iovs;
+	thread_local std::vector<std::array<uint64_t, 4>> cms;
+	thread_local std::vector<size_t> segs;
+	msgs.clear(), iovs.clear(), cms.clear(), segs.clear();
 	size_t cap = 0;
 	bool gso = gso_.load(std::memory_order_relaxed);
 	for (auto &o : q) cap += gso ? 1 : o.segs;

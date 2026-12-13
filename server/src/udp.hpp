@@ -79,7 +79,14 @@ class Udp {
 	// One tick's send to one session: queue events, broadcast chunks and rel
 	// frames on the reliable lane, then pack resends + unrel into datagrams.
 	// Safe from several threads at once for different sessions, each with its own Tx.
-	uint64_t send_tick(Tx &tx, Session *s, const Buf &events, const std::vector<Shared> &bcast, const Buf &rel,
+	// rows (optional): the STATE records to send first in the unreliable lane, as indices into srec (13-byte rows
+	// in Morton order), written straight into the datagrams (round 5, player 1); unrel follows them.
+	struct Rows {
+		const uint8_t *srec = nullptr;
+		const uint32_t *idx = nullptr;
+		size_t n = 0;
+	};
+	uint64_t send_tick(Tx &tx, Session *s, const Buf &events, const std::vector<Shared> &bcast, const Buf &rel, Rows rows,
 	                   const Buf &unrel, uint32_t tick);
 	void flush(Tx &tx);
 	void tick_flush(); // per-tick rate counters

@@ -10,9 +10,32 @@ messages (opcodes `0xA0` to `0xFF`), which the bots ignore.
 Genre: portal fantasy, its familiar beats used as they are (the summoned noble,
 the frontier fortress, a demon lord's army, dragons, a guild of roles). There is
 no single Demon Lord over everything: the rival Countess is a demon lord, one of
-many. A plain enemy is fine; her job is to strike and press, not to carry the
-story.
-Original means no names, characters or plot taken from a particular work.
+many. Original means no names, characters or plot taken from a particular
+work.
+
+## Story beats justify the player's mechanics
+
+The story is spent on the players. A beat stays only if it explains something a
+player does or meets; a mechanic that players meet gets a beat. The enemy gets
+no story of its own: it is plain, and its beats exist only to explain the front
+the players fight on.
+
+| Beat | What it justifies for the player |
+| --- | --- |
+| Summoned across the threshold | a player joins at any time, anywhere in the one world, with only Shore and Hollow open, and can always reach the front |
+| A Countess (or a Count), a noble | she owns units and gives orders (COMMAND), keeps a seat (the fortress) and takes an office (a role) |
+| The frontier fortress | the fixed home where the Circle rests and offices are chosen |
+| The Port | expansion outward from the home (SCULPT then USE); where folk are mustered and dragons raised |
+| A grace, shown as a sigil | the permanent ability, drawn once and always on |
+| The offices of the Circle | the 5 roles and what each adds to an outcome |
+| Muster, Cleansing, Ember | names for the core's USE outcomes, so a roll reads as an act of war |
+| Dragons | TRAIN tiers, and flight: the Canopy unlocked by a tier-2 dragon, same speed, shorter paths |
+| Sky lanes and deep vaults | the locked strata, earned by deed (a dragon, a Shrine) |
+| A demon lord's host strikes | the hotspot jumps every 60 s; the front moves and the crowd follows it; pressure on Ports and POI |
+| She crossed over first, as the players did | the Host uses the players' own primitives, so a player reads her moves as moves she could make |
+| Demon lords are many | a war ends and another begins: seasons, each graded |
+| Watch towers | the Tower's 10 s warning of the next jump |
+| Works fall without upkeep | decay, and Resource hauled to keep a front supplied |
 
 Revision 2026-12-12: the four mechanics of the first draft that broke the frozen
 core are rewritten (USE odds, riding, sculpted terrain, slowing the hotspot; see
@@ -105,8 +128,9 @@ hotspot.
 
 ## The Host (visible, not playable)
 
-The host of a rival Countess who crossed over first and became a demon lord, one
-of many; no one stands above her. She is a server-side AI, never a player role.
+The host of a rival Countess, a demon lord, one of many, with no Demon Lord
+above her. She has no story beyond her beats in the table above. She is a
+server-side AI, never a player role.
 She uses the same extension primitives (her own folk and dragons) with a fixed
 re-weighting of her own effects and a fixed ability. At each jump of the hotspot
 she marches her folk to the new cell (COMMAND) and presses the Ports and POI

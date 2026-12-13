@@ -7,6 +7,54 @@ written here before the run; each level has a planted lane that must fail, so
 a pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Round 3 (2026-12-12): the tick's serial path, FDB kept; written before the run
+
+The problem: the tick's serial path limits the players held (Amdahl), not the
+CPU in all. The leader (Hell Casino, 22,000 held) claims its 16 ports from an
+atomic counter, overlaps building with async senders, encodes each 13-byte
+row once and copies runs of rows. Garrison keeps FoundationDB: every player's
+row is committed every tick, and the audit lane must still find every
+confirmed player in FDB. A candidate that drops or bypasses FDB is out.
+
+Gate (any failure drops a candidate): the 8-seed conformance check; the fault
+lanes, `split` included; the gold check; the audit lane (what a reader of FDB
+sees holds every confirmed player).
+
+Level: **L5b**, the paired probe at 4,000 players on the runner, periods 3 to
+4, seeds 3, 6, 106, 44, 1, 28, 19, 2 (round 2's crowd classes 1 to 8).
+
+Signal, fixed now: per seed, d = the candidate's tick jitter p99 minus the
+base's, from the bot's hold line (ms; lower is better). Server tick wall
+(sim + fdb + fanout) and cores per 1,000 players are side numbers; burning CPU
+off the serial path is allowed. A seed succeeds when d < 0. Level verdict by
+the paired standard error: a tie unless n(Σd)² > 4(nΣd² − (Σd)²); better
+when it is not a tie and Σd < 0. A candidate is kept when it passes the gate
+and the verdict is better. Winner among kept candidates: lowest mean d; a tie
+by the same rule goes to the simpler code. The round reports which crowd
+classes moved.
+
+Planted lanes (the level counts only when both hold):
+
+- **null:** main against main; the verdict must be a tie.
+- **slow:** `--plant-slow 1500` (about 5 ms a tick of serial work at 4,000);
+  the verdict must be worse.
+
+Players, one change each, in order, each kept only when the verdict is better:
+
+- **P1** `--fdb-budget-ms 1` in `run.sh` (20 on main). Found 8 of 8 lower
+  tick p99 on seeds 1 to 8 (PR 64); those seeds repeat one problem, so it
+  runs again on L5b.
+- **P2** block values in FDB as the 13-byte wire rows in Morton order; the
+  fanout copies runs of them (one encoding for FDB, the wire and the audit).
+- **P3** the fanout claims ports from an atomic counter; async senders,
+  64-message GSO batches.
+- **P4** the simulation per block: intents per port, the USE draws from
+  (seed, tick, player), no colour lockstep.
+- **P5** port groups as processes, only if P2 to P4 leave cores idle.
+
+Not measured by this round: the official c6in.2xlarge; the off-CPU time of
+the tick thread (the BPF profile samples on-CPU stacks only).
+
 ## Capacity round (2026-12-12): toward the 25,000-player leaderboard
 
 Level: players held. The CI ramp on the GitHub runner (4 vCPU, server and bots

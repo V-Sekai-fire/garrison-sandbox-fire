@@ -7,6 +7,18 @@ written here before the run; each level has a planted lane that must fail, so
 a pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## build.sh: vector instructions as FoundationDB chooses them (2026-12-13)
+
+Level: does building for AVX2 keep conformance and leave room for SIMD masks?
+FoundationDB picks vector instructions at compile time (`USE_AVX` on by
+default, `USE_AVX512F` off), and its code chooses a path with `#if`. `build.sh`
+now does the same: `USE_AVX=1` adds `-mavx2 -mbmi2 -mpopcnt` (the c6in box, CI
+and the desk all have them), `USE_AVX512F=1` adds AVX-512 (the box only).
+Rule: compiler flags on a build from source on the box (legal).
+Success: conformance passes and the ramp holds par (6,000). Measured: the
+clean box builds in 24 s; the binary has 2,054 256-bit and no 512-bit
+instructions.
+
 ## setup.sh: the leaders' socket and NIC sysctls (2026-12-13)
 
 Level: do bigger socket buffer caps and NIC budgets raise the players held?

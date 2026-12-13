@@ -7,6 +7,42 @@ written here before the run; each level has a planted lane that must fail, so
 a pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Capacity model (2026-12-13): the ceilings, in vsrel
+
+Level: how many players the rules let one box hold. `tools/capacity/check.sh`
+runs the model in vsrel (`.#vsrel`, hidama 9183e66), one program a piece:
+a KHR `while` keeps about 262 heap words an iteration (1,000 iterations
+262,233 words, 64,000 16.8M; 256,000 `!memory`), so the whole model in one
+program ran out (`!memory` after 38 s) and each viewer radius is its own run.
+
+- Chasers (40% of players) aim uniformly over 1.5 hotspot radii (300 units,
+  `crates/bot/src/shard.rs`). A chaser sees 3,854 records a second there; edge
+  factor 0.806 of a full view disc. Headers add 4.2% (IP+UDP 28, DATA 21,
+  STATE 9 a 105-record datagram).
+- Reproduces the three leaders' official bytes a player a second: Hell Casino
+  22,000 model 65,355 measured 62,775; DOORBUSTER 20,000 model 59,449
+  measured 56,221; Ghost Town 18,000 model 53,562 measured 58,923. Planted
+  lane (aim 150) misses by 3x: caught.
+- The gate (every leader within 15%) was set after the first run, which
+  showed two leaders 4-6% under a full disc (chasers in transit are not on
+  it). Post-hoc; the planted lane still fails it by 3x.
+
+| Ceiling | Players |
+|---|---|
+| 12.5 Gbps, one box (load 1) | 22,900 |
+| same at load 0.5 (M/M/1/4 blocking about 3%) | 16,200 |
+| 100 KB a player a second (any number of boxes) | 33,700 |
+| 100 datagrams a player a second | 38,100 |
+| 2 / 3 / 4 boxes, network only | 32,400 / 39,700 / 45,900 |
+
+So one box's roof is the network card near 23,000, where Hell Casino (22,000,
+p99 23 ms) already is: past it only burst bandwidth helps (c6in.2xlarge
+bursts above 12.5 Gbps on credits; not measured). The rules' roof is 33,700,
+reached with two boxes.
+
+Not measured: chasers in transit (modelled as on the disc), wanderers and
+standers (modelled as 0 records), burst credits over a ramp and hold.
+
 ## Round 4 (2026-12-13): CPU per player tick; written before the run
 
 The problem (operator: beat the leader's CPU per player tick): Hell Casino

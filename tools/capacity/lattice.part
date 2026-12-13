@@ -1,0 +1,35 @@
+// Piece 1: lattice points (step @STEP@, offset by half a step) in the chasers' aim
+// disc (radius @AIM@) and in one view disc: near (50) and far (50 to 150).
+on start:
+  var s = @STEP@
+  var half = 0
+  var a2 = 0
+  var lim = 0
+  var p = 0
+  var nf = 0
+  var ff = 0
+  var tx = 0
+  var ty = 0
+  var d2 = 0
+  half := div(s, 2)
+  a2 := mul(@AIM@, @AIM@)
+  lim := @AIM@
+  branch lt(lim, 150)
+  | lim := 150
+  | log("")
+  tx := sub(half, lim)
+  while lt(tx, lim):
+    ty := sub(half, lim)
+    while lt(ty, lim):
+      d2 := add(mul(tx, tx), mul(ty, ty))
+      branch le(d2, a2)
+      | p := add(p, 1)
+      | log("")
+      branch le(d2, 2500)
+      | nf := add(nf, 1)
+      | branch le(d2, 22500)
+        | ff := add(ff, 1)
+        | log("")
+      ty := add(ty, s)
+    tx := add(tx, s)
+  log("LATTICE {p} {nf} {ff}")

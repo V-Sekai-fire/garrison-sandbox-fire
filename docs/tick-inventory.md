@@ -109,10 +109,11 @@ gain is on GA's share of the tick. Everything else is in
 | 3 | No heap allocation per reliable frame (`RelOut` `Buf` copies, `make_shared` broadcast chunks): one arena a tick | send_tick | 1.5x on it | yes | medium |
 | 5 | Larger `sendmmsg` batches (32 → 64 HC, 128 DB), `UDP_SEGMENT` set once on the socket (DB) | syscall entry | small (HC: calls halved, CPU under 1%) | yes | small |
 | 8 | `was_within`: a per-viewer bitset or sorted span instead of the history lookup | 4.4% | 2-4x on it | yes | small |
-| 10 | AVX-512 distance tests in the leaf loops (c6in has AVX-512) | view walk | 1.5-2x on leaves | yes | medium |
+| 10 | SIMD distance masks at edge cells: AVX2, 32 wide, as HC does (DB uses AVX-512 for the same width). `build.sh` chooses the instructions at compile time as FoundationDB does (PR #84: `USE_AVX` on, `USE_AVX512F` off); the desk (Zen 2) has AVX2 and no AVX-512, the c6in both | view walk | 1.5-2x on leaves | yes | medium |
 | 12 | `TickPool`: block (condvar or spin-then-park), not spin and `sched_yield` (all three leaders) | pool 13.4% of GA's | 4x on it | yes | small |
 | 13 | Sender threads: workers pack into recycled per-port blocks, sender threads `sendmmsg` them while packing goes on (HC, DB) | tick wall time; the kernel send leaves the critical path | wall 1.3-1.6x | yes | medium |
 | 19 | Watch the ENA PPS allowance (`ethtool -S`: `pps_allowance_exceeded`): AWS shapes, then drops, packets above an instance's PPS limit (web). At one datagram a player-tick, 22,000 players is 440,000 packets a second; if that is over the allowance, packet count is the ceiling, not CPU | measurement | decides 1 vs 4 | yes | small |
+| 23 | Profile over a wire, not loopback: the bots in a network namespace on a USB NIC (RTL8156, 2.5 Gbit/s), the server on `enp6s0` (igc, 2.5 Gbit/s), through the router. Takes the bots' receive out of GA's `sendmmsg`; no NIC here or (as far as is known) on ENA offloads UDP segmentation. Up to about 15,000 players a NIC | measurement | rebases every share below | yes | small |
 
 ## Estimates for what is open
 
@@ -132,19 +133,20 @@ brackets:
 | 13 | sender threads | wall time | - | 0 CPU; the kernel send leaves the critical path |
 | | **the critical path** | 100% | **about 61%** | **1.6x (1.5-1.9x)** |
 
-What this says: the critical path gives about 1.6x of CPU, not 5x. The floor is
-what no row touches: GA's kernel send (about 24%), receive (6.6%), FDB (6.5%),
-grid (2.3%), about 39% together. Even with the AOI walk, emit, packing and
-spinning at zero, GA's CPU per player-tick falls at most 2.5x. 5x needs a new
-idea for the kernel send and receive (one datagram a player a tick is the rules'
-minimum), or counting wall time instead of CPU, where #13 moves the kernel send
-off the tick's critical path.
+What this says: the critical path gives about 1.6x of GA's CPU on the desk's
+shares. Those shares put the kernel send at 25%, mostly the bots' loopback
+receive; the fixed point below rebases them on the box's send cost and on a
+record delivered, where 5x is inside what HC has shown.
 
 ## Fixed point
 
 Iterate: apply the path, re-rank GA's buckets, pull in what the rule picks next
 (a leader's technique first; an off-path row comes back when a profile shows
-its bucket on top), until nothing more is picked. Shares are of today's CPU:
+its bucket on top), until nothing more is picked.
+
+### First pass: the desk's shares
+
+Shares are of today's CPU on the desk, loopback included:
 
 | Round | Applied | GA's CPU | Gain | Top buckets after |
 | --: | --- | --: | --: | --- |
@@ -152,22 +154,44 @@ its bucket on top), until nothing more is picked. Shares are of today's CPU:
 | 1 | the path: #12, #1 with #8 and #10, #2, #3, #5 | 61.3% | 1.63x | kernel send 39%, AOI walk 11%, receive 11%, FDB 11% |
 | 2 | kernel send on top, no leader cuts it: off-path #4 connected sockets, #7 no checksum | 58.3% | 1.72x | kernel send 36%, AOI walk 12%, receive 11%, FDB 11% |
 | 3 | receive paced on its own threads (DB, GT; HC measured a reader thread slower, so judge it), FDB writing only changed rows (plan level 6) | 53.2% | 1.88x | kernel send 39%, AOI walk 13%, emit 11%, send_tick 9% |
-| 4 | nothing: the top bucket is the kernel send, at one datagram a player a tick (the rules' minimum), and no row cuts it further | 53.2% | 1.88x | unchanged |
+| 4 | the leaders' rest: stateless near ticks (all three), skipped unchanged surveys (DB), reliable fast path (DB, GT), AVX2 build (#10), a smaller hot record (HC: 2,376 to 192 B) | 47.1% | 2.12x | kernel send 45% |
+| 5 | nothing: the kernel send, at one datagram a player a tick (`TICK_END`, every player every tick: `docs/CORE.md`), is on top and no row cuts it | 47.1% | 2.12x | unchanged |
 
-The path is at a fixed point after round 3: **about 1.9x of GA's CPU (1.6-2.2x),
-and 5x is not reachable on CPU.** What is left is the floor every leader also
-pays: HC's `sendmmsg` costs 93-110 CPU-ms a tick whatever the build, and the
-AOI walk at round 3 is at HC's measured level.
+That pass stops at about 2.1x, but its floor is mostly the desk: on loopback
+the bots' receive runs inside GA's `sendmmsg`.
 
-On the tick's wall time the fixed point is further: #13 moves the kernel send
-(21% of today's CPU at round 3) to sender threads off the tick's critical path,
-leaving about 32% of today's work on it: **about 3x**. Past that, the wire
-binds (HC: 16.67 Gbit/s, 1.78 M datagrams a second at 21,500 players), which
-row #19 measures.
+### Second pass: the box's send, and the record as the unit
 
-So the path changes when either: a profile after round 1 ranks the buckets
-differently from this model (then re-run the iteration on the measured
-shares), or a new idea cuts the kernel send per datagram.
+- **Send on the box.** HC's measurements (1.78 M datagrams a second,
+  `sendmmsg` 93-110 CPU-ms a tick) give 1.04-1.24 µs a datagram on the c6in;
+  GA pays 2.93 µs on the desk. With the box's figure, GA today is about
+  10.1 µs a player-tick, of which the kernel send is 11%, not 25%.
+- **Fixed point on the box.** Rounds 1-4 then reach about 4.1 µs a
+  player-tick: 2.5x on the box's terms, 2.9x against the desk's 11.9 µs. The
+  floor is the kernel send (0.97 µs), emit (0.61), receive (0.54) and the AOI
+  walk (0.51).
+- **Per record, not per player-tick.** A player-tick carries about 50 STATE
+  records for GA at 5,048 players and about 444 for HC at 21,500, so a
+  per-player-tick figure flatters GA by about 9x:
+
+| A record delivered | GA | HC | Gap |
+| --- | --: | --: | --: |
+| AOI walk and emit | 85 ns | 2.2 ns | 39x |
+| All of the tick | 236 ns | 14.4 ns | 16x |
+
+A leader is 16x cheaper a record, so **5x a record is inside what HC has
+shown**. Rounds 1-4 remove waste around GA's present structure; the rest of
+the 5x is HC's structure: records in spatial order, one pass, spans copied
+into the packet (#1, #2).
+
+- **Capacity at the fixed point.** With records growing in proportion to
+  players, 22,000 players cost about 7.8 µs a player-tick, 3.45 CPUs: inside
+  GA's 4 colocated tick threads, with the wire (row #19) binding first.
+
+Not measured yet: GA's records a player-tick (inferred from about 860 B at
+6,000), records growing in proportion to players, and how much of GA's 85 ns
+is per viewer, not per record. One profile over the wire (row #23) with a
+records counter settles all three.
 
 ## Order
 
@@ -175,16 +199,17 @@ A leader's technique goes first (the owner's rule: if a leader has done it,
 it gets more priority), largest share first, one change a step, each judged
 by `profile_hold.sh` before and after on the same CPU set:
 
-1. **#12** block, not spin (all three leaders): 13.4% of GA's, small change.
-2. **#2 and #3** pack straight into a recycled send block, no allocation (all
+1. **#23** profile over the wire, and count records: rebases this model.
+2. **#12** block, not spin (all three leaders): 13.4% of GA's, small change.
+3. **#2 and #3** pack straight into a recycled send block, no allocation (all
    three): emit and packing, 21.9% of GA's.
-3. **#1** direct row gather with occupied bounds, bit-diff enter/leave and
+4. **#1** direct row gather with occupied bounds, bit-diff enter/leave and
    SIMD edge masks (HC, DB): the AOI walk, 23.7% of GA's.
-4. **#13** sender threads (HC, DB), with **#5** batches of 64-128 and
+5. **#13** sender threads (HC, DB), with **#5** batches of 64-128 and
    `UDP_SEGMENT` on the socket (DB).
-5. **#19** on a c6in (needs the owner's approval): whether the ceiling is
+6. **#19** on a c6in (needs the owner's approval): whether the ceiling is
    packets or CPU.
 
-Leaders' work alone (#12, #2, #3, #1, #13, #5) is about 1.6x of GA's CPU and
-moves the kernel send off the tick's critical path; the 5x needs the wall time
-of the tick, not only its CPU.
+Leaders' work alone is about 2.5x of GA's CPU on the box (second pass); the 5x
+is a record's cost, which HC shows at 16x below GA's, and needs #1 and #2 built
+to HC's structure, not only GA's waste removed.

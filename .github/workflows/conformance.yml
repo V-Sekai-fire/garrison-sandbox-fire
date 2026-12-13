@@ -1,7 +1,13 @@
-# Garrison's own runs of the challenge's checks (upstream's tide-bot, read-only), tide-bot built once a run:
-# on a pull request, the conformance gate on 8 seeds, the fault lanes, the braid and the Lean build; on a push to
-# main, the gold check (every pair on every 4th tick of a captured run); by hand, the probe and the ramp. The
-# server and the bots share one 4-vCPU runner, so the ramp is a regression number, not an official score.
+# Garrison's own runs of the challenge's checks (upstream's tide-bot, read-only), tide-bot built once a run. A pull
+# request runs the minimum that proves four things:
+#   GOLD       the run succeeded: every pair on every 4th tick of a captured run is right (gold, clean);
+#   control    every check can be falsified: gold finds a hidden split brain (gold, planted), and the audit catches
+#              each planted defect (lanes planted, release, split);
+#   fuzz       the audit stays clean under FDB's buggify (lane fuzz);
+#   invariant  a normal run is conformant and the audit's invariants hold: no lost, stale or split player (the lane
+#              tools/lanes names control).
+# The Lean build and the braid run only when their files change. By hand: the probe and the ramp. The server and
+# the bots share one 4-vCPU runner, so the ramp is a regression number, not an official score.
 name: Conformance and ramp
 
 on:
@@ -69,34 +75,6 @@ jobs:
         with:
           name: tide-bot
           path: target/release/tide-bot
-
-  gate:
-    needs: tide-bot
-    # a manual run is a probe or a ramp; the gates run on pull requests and main
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        seed: [1, 2, 3, 4, 5, 6, 7, 8]
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          path: entry
-      - uses: actions/download-artifact@v7
-        with:
-          name: tide-bot
-          path: bot
-      - name: Clean Ubuntu 24.04 box, install.sh, build.sh
-        run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
-      - name: run.sh and the conformance check (200 players, 120 s)
-        run: bash entry/tools/ci/check.sh "$GITHUB_WORKSPACE/entry" "${{ matrix.seed }}" check
-      - if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: gate-seed-${{ matrix.seed }}
-          path: out/
 
   ramp:
     needs: tide-bot
@@ -180,9 +158,10 @@ jobs:
           name: probe-${{ matrix.seed }}
           path: out/
 
-  # The fault lanes (tools/lanes): control and gold are gates; planted and
-  # release are planted defects the audit must catch; fuzz explores.
+  # invariant, fuzz and control (tools/lanes): invariant (the lane named control) and fuzz must pass; control runs
+  # the planted defects, each of which the audit must catch.
   lanes:
+    name: ${{ matrix.name }}
     needs: tide-bot
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
@@ -190,7 +169,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [control, gold, fuzz, planted, release, split]
+        include:
+          - name: invariant
+            lanes: control
+          - name: fuzz
+            lanes: fuzz
+          - name: control
+            lanes: planted release split
     steps:
       - uses: actions/checkout@v5
         with:
@@ -203,19 +188,19 @@ jobs:
         run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
       - name: The fault lane
         env:
-          LANES: ${{ matrix.lane }}
+          LANES: ${{ matrix.lanes }}
         run: chmod +x bot/tide-bot && bash entry/tools/lanes/lanes.sh entry bot/tide-bot
       - if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: lanes-${{ matrix.lane }}
+          name: lanes-${{ matrix.name }}
           path: out/lanes/
 
   # Gold, 1 of 2: the 200-player run in the clean box, recorded with tcpdump and cut into pieces of every
   # 4th tick (tools/gold/ci.sh). planted hides 1 in 2,000 pairs.
   gold-capture:
     needs: tide-bot
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.gold)
+    if: github.event_name != 'workflow_dispatch' || inputs.gold
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -273,11 +258,30 @@ jobs:
           name: gold-verdict-${{ matrix.mode }}
           path: out/gold/
 
+  # Which of the Lean build and the braid a pull request touches.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      lean: ${{ steps.f.outputs.lean }}
+      braid: ${{ steps.f.outputs.braid }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - id: f
+        run: |
+          d=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "lean=$(grep -qE '^(server/lean/|server/src/(morton2d|scan_run)_gen\.|tools/scan/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
+          echo "braid=$(grep -qE '^(tools/braid/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
+
   # The Morton kernels from Lean (server/lean): Trust-Lean and Mathlib's sources seeded from the flake (no clone),
   # Mathlib's prebuilt files from its cache, every theorem checked, and the C regenerated through Trust-Lean's
   # proved printer must equal server/src/morton2d_gen.{h,c} byte for byte.
   lean:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: needs.changes.outputs.lean == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -310,7 +314,8 @@ jobs:
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.
   braid:
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: needs.changes.outputs.braid == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

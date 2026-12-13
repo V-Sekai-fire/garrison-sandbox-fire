@@ -7,6 +7,47 @@ written here before the run; each level has a planted lane that must fail, so
 a pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Round 4 (2026-12-13): CPU per player tick; written before the run
+
+The problem (operator: beat the leader's CPU per player tick): Hell Casino
+spends about 6.4 to 7.3 µs of server CPU per delivered player tick; main
+spends 16.2 µs at 8,000 players on the desk (about 15 after the desk's own
+netfilter and loopback costs). At 8,000 the user-space part is about 7.8 µs
+against the leader's about 2, and a third of it is `build_view` stamping and
+diffing every visible pair every tick.
+
+Level: **D8**, the desk's official-like split (server and FDB on CPUs 0-3 and
+8-11, the 4 physical cores of a c6in.2xlarge's 4 by 2; tide-bot on the rest),
+seed 42, an 8,000 hold (ramp by 2,000 a 20 s, 60 s judged). Score: server CPU
+per player tick over the held window (utime + stime over players online times
+20). Gate: the official conformance check (200 bots, 120 s) and the hold pass;
+then, in CI, invariant, gold, control and fuzz. A player is kept when it
+passes the gate and its CPU per player tick is lower than main's by more than
+the spread of three runs of main-derived builds (16.24, 17.05, 17.02 µs: 5%).
+
+Players:
+
+- **P1** history-mode visibility (`--history-vis 1`), after Hell Casino: no
+  per-pair visibility state. A viewer surveys every 4th tick (and on
+  arrival); visible at a survey when within 150, or within 155 and visible at
+  the previous survey, computed from the last 5 ticks' positions and the
+  survey's band list; enters and leaves are the two circles' difference;
+  other ticks send the last survey's members within 50. Simmed first
+  (`tools/sim/history_vis.cpp`, 1,200 players, 240 ticks, random turns every
+  tick, respawns as new players, every pair and tick against the rules): 0
+  violations on two seeds; a planted near radius of 40 caught (28.6M missed
+  near rows). Candidates touched 0.78 of today's scan with the leave pass,
+  about 0.26 of today's scan plus stamp and diff.
+  Result (D8, back to back on the desk): the official check CONFORMANT (near
+  0 of 90,745 and far 0 of 328,162 missed); the 8,000 hold passes (tick
+  jitter p95 20 / p99 26 ms); CPU per player tick 16.34 µs against main's
+  16.62 (−1.7%, inside the 5% spread): not kept. The survey ticks touch two
+  circles with a history lookup a candidate, which takes most of what the
+  near-only ticks save; `build_view` fell from 31.9% to 27.6% of the CPU.
+  The send path is 56% of the CPU (about 9.3 µs a player tick), at 38.5 KB a
+  player a second against the leader's 64.5 KB at 22,000: per byte, about 3
+  to 4 times the leader's, so the send path is the next level.
+
 ## Round 3 (2026-12-12): the tick's serial path, FDB kept; written before the run
 
 The problem: the tick's serial path limits the players held (Amdahl), not the

@@ -992,6 +992,29 @@ Players:
   netfilter); the loopback receive stays and is subtracted from BPF when
   reported.
 
+## Round 5 (2026-12-13): toward the leader's CPU a player tick, FDB kept; written before the run
+
+Policy and bounds: `docs/challenge-inventory.md` (the capacity model, each
+approach's most saving, the commitment rule: a validated optimization ships
+unless the rules or AWS policy forbid it explicitly).
+
+Level: **L9.5k**, a hold of 9,500 players on the desk split (empty network
+namespace), on round 2's 8 crowd-situation seeds, node visibility on both
+sides. Success of a seed: the hold PASSes. A player is kept when its `s` beats
+main's by at least 2 in the same session, or, if both master the level, when
+CPU a player tick falls beyond the spread of main's own holds (tick p99 and
+bytes break ties). Null lane: main against main on the same seeds (the
+baseline, base and null alternating). Planted lane per player: a variant that
+must fail its own check.
+
+- **P1 rows once** (bound 2.6 µs with frames written once): `emit_view` hands
+  the STATE rows to the send path as Morton indices; `Packer::state_rows`
+  writes them straight from `srec_` into the datagram with `unrel()`'s exact
+  frame and split rules; `send_batch` reuses its scratch. Gate: a checked
+  build (`GARRISON_CHECK_ROWS`) packs every datagram set the old way too and
+  aborts on any byte difference; a planted variant (a wrong tick in the
+  frame) must abort.
+
 ### Round 4, level 3 (2026-12-13): node-level visibility on Morton AABBs; written before the run
 
 The gap is user space: about 9 µs a player tick against the leader's about 1.6

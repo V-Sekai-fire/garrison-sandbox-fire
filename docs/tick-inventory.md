@@ -166,16 +166,7 @@ work off the tick's critical path.
   standard hysteresis, which GA has (150/155). Shared per-cell snapshots (#1)
   appear in no source: it was GA's idea, to be proven by the profile.
 
-Sources: [E2SAR UDP GSO issue](https://github.com/JeffersonLab/E2SAR/issues/202),
-[UDP GSO RFC](https://patchwork.ozlabs.org/project/netdev/cover/20180417200059.30154-1-willemdebruijn.kernel@gmail.com/#1895690),
-[modern Linux sockets](https://devork.be/blog/2023/11/modern-linux-sockets/),
-[HN on io_uring and UDP](https://news.ycombinator.com/item?id=45388971),
-[netdev: io_uring zerocopy](https://lists.openwall.net/netdev/2024/04/15/344),
-[MSG_ZEROCOPY](https://docs.kernel.org/6.7/networking/msg_zerocopy.html),
-[AWS Nitro tuning](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ena-nitro-perf.html),
-[ENA queues](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ena-queues.html),
-[Photon MMO](https://doc.photonengine.com/server/v4/applications/mmo/mmo-features),
-[Boulanger et al.](https://www.sable.mcgill.ca/~clump/papers/boulanger-06-comparing.pdf).
+Sources: `CITATION.cff` (references) at the repository root.
 
 ## Order
 

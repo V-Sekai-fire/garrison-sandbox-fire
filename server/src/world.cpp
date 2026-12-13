@@ -1012,10 +1012,13 @@ void World::build_view(size_t v, Scratch &sc) {
 	// with bit 31 when near and bit 30 when within 150. Here only the kept players are touched.
 	const uint32_t qvx = quantize(vx), qvy = quantize(vy);
 	auto &words = sc.words;
+	// scan_run2 (the same words, in two passes so the compiler vectorizes the first) stores a word for every
+	// candidate: the runs are disjoint, so nw + (b - a) never passes items_.size()
 	if (words.size() < items_.size()) words.resize(items_.size());
+	if (sc.scan_tmp.size() < items_.size()) sc.scan_tmp.resize(items_.size());
 	uint32_t nw = 0;
 	tree_.query(vx - AOI_KEEP, vy - AOI_KEEP, vx + AOI_KEEP, vy + AOI_KEEP, [&](uint32_t a, uint32_t b) {
-		nw = scan_run(qvx, qvy, a, b, qx_.data(), qy_.data(), due_.data(), words.data(), nw);
+		nw = scan_run2(qvx, qvy, a, b, qx_.data(), qy_.data(), due_.data(), words.data(), nw, sc.scan_tmp.data());
 	});
 	for (uint32_t i = 0; i < nw; i++) {
 		uint32_t w = words[i], k = w & 0x3fffffffu;

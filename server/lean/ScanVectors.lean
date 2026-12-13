@@ -45,6 +45,7 @@ def main (args : List String) : IO UInt32 := do
   let mut g : Rng := ⟨20261213⟩
   let mut lines : Array String := #[]
   let mut bad := 0
+  let mut bad2 := 0
   let mut words := 0
   for _ in [0:400] do
     let ((vx, vy, a, b, qx, qy, due, n0), g') := run1 g
@@ -59,9 +60,21 @@ def main (args : List String) : IO UInt32 := do
       let got := (ob.drop n0).take spec.length |>.map fun | .int z => UInt32.ofNat z.toNat | _ => 0
       if m.toNat != expected || got != spec then bad := bad + 1
     | _ => bad := bad + 1
+    -- scan_run2: the same words, through its scratch buffer
+    let r2 := evalFunc_u32 100000 scanRun2
+      [w vx, w vy, w (UInt32.ofNat a), w (UInt32.ofNat b), .buf qx, .buf qy, .buf due, .buf outBuf, w (UInt32.ofNat n0),
+        .buf (List.replicate (b - a) 0)]
+    match r2 with
+    | some (.int m, bufs) =>
+      match bufs[3]? with
+      | some ob =>
+        let got := (ob.drop n0).take spec.length |>.map fun | .int z => UInt32.ofNat z.toNat | _ => 0
+        if m.toNat != expected || got != spec then bad2 := bad2 + 1
+      | none => bad2 := bad2 + 1
+    | _ => bad2 := bad2 + 1
     words := words + spec.length
     let nums (l : List UInt32) := " ".intercalate (l.map (toString ·.toNat))
     lines := lines.push s!"{vx} {vy} {a} {b} {n0} {qx.length} {nums qx} {nums qy} {nums due} {spec.length} {nums spec}"
   IO.FS.writeFile out ("\n".intercalate lines.toList ++ "\n")
-  IO.println s!"{lines.size} runs, {words} words: Trust-Lean's evaluator of scan_run differs from scanSpec on {bad}"
-  return (if bad == 0 then 0 else 1)
+  IO.println s!"{lines.size} runs, {words} words: Trust-Lean's evaluator of scan_run differs from scanSpec on {bad}, of scan_run2 on {bad2}"
+  return (if bad == 0 && bad2 == 0 then 0 else 1)

@@ -1,5 +1,6 @@
 #include <unordered_map>
 #include "world.hpp"
+#include "morton_tree.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -28,61 +29,11 @@ static std::pair<size_t, size_t> cell_xy(float x, float y) {
 // (tools/aoi: straddling pairs 60 to 36 in 2D). GRID is 400, so 9 bits an axis and MCELLS codes.
 constexpr size_t MBITS = 9, MCELLS = (size_t)1 << (2 * MBITS);
 static_assert(GRID <= ((size_t)1 << MBITS), "a cell coordinate fits MBITS bits");
-static uint32_t spread_bits(uint32_t v) {
-	v &= 0x1ff;
-	v = (v | (v << 8)) & 0x00ff00ffu;
-	v = (v | (v << 4)) & 0x0f0f0f0fu;
-	v = (v | (v << 2)) & 0x33333333u;
-	v = (v | (v << 1)) & 0x55555555u;
-	return v;
-}
-static uint32_t morton(size_t cx, size_t cy) { return spread_bits((uint32_t)cx) | (spread_bits((uint32_t)cy) << 1); }
-static uint32_t gather_bits(uint32_t v) {
-	v &= 0x55555555u;
-	v = (v | (v >> 1)) & 0x33333333u;
-	v = (v | (v >> 2)) & 0x0f0f0f0fu;
-	v = (v | (v >> 4)) & 0x00ff00ffu;
-	v = (v | (v >> 8)) & 0x0000ffffu;
-	return v;
-}
-static std::pair<size_t, size_t> unmorton(uint32_t m) { return {gather_bits(m), gather_bits(m >> 1)}; }
-
-// The cells whose rectangle lies within R of (vx, vy), as Morton intervals [lo, hi] in increasing order, adjacent
-// ones merged (tools/aoi step 2: a halo read as intervals over the Morton-sorted players). A quadtree descent over
-// Morton space: a node wholly within R is one interval, a node beyond R is skipped, any other node is split into
-// its four children in Morton order. The cells are the ones the row scan read (a cell is read when its rectangle
-// comes within R), so the candidates do not change; each interval is one contiguous run of players.
-static void disk_intervals(float vx, float vy, float R, std::vector<MInterval> &out) {
-	out.clear();
-	const float R2 = R * R;
-	struct Node {
-		uint32_t x, y, level;
-	};
-	Node stack[64];
-	int sp = 0;
-	stack[sp++] = {0, 0, (uint32_t)MBITS};
-	while (sp > 0) {
-		Node nd = stack[--sp];
-		uint32_t side = 1u << nd.level;
-		if (nd.x >= GRID || nd.y >= GRID) continue; // no cell, no player
-		float x0 = (float)nd.x * CELL, y0 = (float)nd.y * CELL;
-		float x1 = (float)(nd.x + side) * CELL, y1 = (float)(nd.y + side) * CELL;
-		float dx = vx < x0 ? x0 - vx : vx > x1 ? vx - x1 : 0.0f, dy = vy < y0 ? y0 - vy : vy > y1 ? vy - y1 : 0.0f;
-		if (dx * dx + dy * dy > R2) continue; // the node misses the disk
-		float fx = std::max(std::fabs(vx - x0), std::fabs(vx - x1)), fy = std::max(std::fabs(vy - y0), std::fabs(vy - y1));
-		bool whole = nd.level == 0 || fx * fx + fy * fy <= R2; // a cell within R of any point of it is read whole
-		if (whole) {
-			uint32_t lo = morton(nd.x, nd.y), hi = lo + side * side - 1;
-			if (!out.empty() && out.back().hi + 1 == lo) out.back().hi = hi;
-			else out.push_back({lo, hi});
-			continue;
-		}
-		uint32_t h = side / 2, l = nd.level - 1; // children pushed in reverse Morton order: popped in order
-		stack[sp++] = {nd.x + h, nd.y + h, l};
-		stack[sp++] = {nd.x, nd.y + h, l};
-		stack[sp++] = {nd.x + h, nd.y, l};
-		stack[sp++] = {nd.x, nd.y, l};
-	}
+static uint32_t morton(size_t cx, size_t cy) { return morton2d((uint32_t)cx, (uint32_t)cy); }
+static std::pair<size_t, size_t> unmorton(uint32_t m) {
+	uint32_t x, y;
+	morton2d_inverse(m, x, y);
+	return {x, y};
 }
 
 static size_t stock_cell(float x, float y) {
@@ -756,6 +707,7 @@ void World::encode_and_grid() {
 			fl_[j] = f;
 		}
 	});
+	tree_.build((uint32_t)m, [&](uint32_t j) { return (uint32_t)(keys_[j] >> 32); }, px_.data(), py_.data());
 	pool_.parallel_for(MCELLS + 1, [&](size_t lo, size_t hi, int) {
 		size_t j = (size_t)(std::lower_bound(keys_.begin(), keys_.end(), (uint64_t)lo << 32) - keys_.begin());
 		for (size_t c = lo; c < hi; c++) {
@@ -1032,9 +984,9 @@ void World::build_view(size_t v, Scratch &sc) {
 	for (auto [idx, id] : view.vis) stamp_[idx] = was | id;
 	sends_.clear(), enters_.clear(), chat_from_.clear(), view.vis_new.clear();
 	float vx = xs_[v], vy = ys_[v];
-	disk_intervals(vx, vy, AOI_KEEP, sc.cover);
-	for (const MInterval &iv : sc.cover) {
-		size_t a = start_[iv.lo], b = start_[(size_t)iv.hi + 1];
+	// The candidates: the runs of Morton-sorted players the radix tree's AABB query returns for the viewer's box
+	// (morton_tree.hpp, the port of contract-spatial-oracle's pbvh query), filtered here by exact distance.
+	tree_.query(vx - AOI_KEEP, vy - AOI_KEEP, vx + AOI_KEEP, vy + AOI_KEEP, [&](uint32_t a, uint32_t b) {
 		for (size_t k = a; k < b; k++) {
 			float ddx = px_[k] - vx, ddy = py_[k] - vy, d2 = ddx * ddx + ddy * ddy;
 			if (d2 > AOI_KEEP * AOI_KEEP) continue;
@@ -1051,7 +1003,7 @@ void World::build_view(size_t v, Scratch &sc) {
 			else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
 			if ((f & FL_CHAT) && d2 <= AOI * AOI) chat_from_.push_back(q);
 		}
-	}
+	});
 	if (chat_idx_[v] != NONE) chat_from_.push_back((uint32_t)v);
 	Buf &out = view.out;
 	for (uint32_t q : enters_) {

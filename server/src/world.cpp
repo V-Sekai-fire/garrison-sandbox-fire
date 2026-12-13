@@ -709,11 +709,12 @@ void World::encode_and_grid() {
 	keys_.resize(online);
 	size_t m = keys_.size();
 	items_.resize(m), px_.resize(m), py_.resize(m), gid_.resize(m), fl_.resize(m);
-	qx_.resize(m), qy_.resize(m), due_.resize(m);
+	qx_.resize(m), qy_.resize(m), due_.resize(m), srec_.resize(m);
 	pool_.parallel_for(m, [&](size_t lo, size_t hi, int) {
 		for (size_t j = lo; j < hi; j++) {
 			uint32_t q = (uint32_t)keys_[j];
 			items_[j] = q, px_[j] = xs_[q], py_[j] = ys_[q], gid_[j] = ids_[q];
+			srec_[j] = recs_[q];
 			qx_[j] = quantize(xs_[q]), qy_[j] = quantize(ys_[q]), due_[j] = (tick + ids_[q]) % FAR_EVERY == 0;
 			uint8_t f = 0;
 			if (changed_[q]) f |= FL_CHANGED;
@@ -1000,7 +1001,8 @@ void World::build_view(size_t v, Scratch &sc) {
 	uint64_t was = (uint64_t)sc.gen << 32, kept = (uint64_t)(sc.gen + 1) << 32;
 	View &view = views_[v];
 	for (auto [idx, id] : view.vis) stamp_[idx] = was | id;
-	sends_.clear(), enters_.clear(), chat_from_.clear(), view.vis_new.clear();
+	auto &sends_k = sc.sends_k;
+	sends_.clear(), sends_k.clear(), enters_.clear(), chat_from_.clear(), view.vis_new.clear();
 	float vx = xs_[v], vy = ys_[v];
 	// The candidates: the runs of Morton-sorted players the radix tree's AABB query returns for the viewer's box
 	// (morton_tree.hpp, the port of contract-spatial-oracle's pbvh query), filtered here by exact distance.
@@ -1032,7 +1034,7 @@ void World::build_view(size_t v, Scratch &sc) {
 		stamp_[q] = kept | id;
 		view.vis_new.push_back({q, id});
 		if (!seen) enters_.push_back(q);
-		sends_.push_back(q); // near or due: sent
+		sends_.push_back(q), sends_k.push_back(k); // near or due: sent
 	}
 	for (uint32_t q : chatters_) { // chat from every chatter within AOI, due or not
 		if (q == v) continue;
@@ -1052,7 +1054,18 @@ void World::build_view(size_t v, Scratch &sc) {
 		size_t m = std::min(STATE_MAX_RECORDS, sends_.size() - i);
 		size_t a = begin(st, op::S_STATE);
 		put(st, tick), put(st, (uint16_t)m);
-		for (size_t j = i; j < i + m; j++) st.insert(st.end(), recs_[sends_[j]].begin(), recs_[sends_[j]].end());
+		// the same rows in the same order as one copy a record by player index, but as runs: players
+		// consecutive in Morton order are consecutive in srec_, so each run is one memcpy
+		size_t at = st.size();
+		st.resize(at + m * STATE_RECORD);
+		uint8_t *dst = st.data() + at;
+		for (size_t j = i; j < i + m;) {
+			size_t r = j + 1;
+			while (r < i + m && sends_k[r] == sends_k[r - 1] + 1) r++;
+			std::memcpy(dst, srec_[sends_k[j]].data(), (r - j) * STATE_RECORD);
+			dst += (r - j) * STATE_RECORD;
+			j = r;
+		}
 		end(st, a);
 	}
 	bobs_.clear();

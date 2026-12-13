@@ -124,6 +124,7 @@ class World : public NetHandler {
 		std::vector<uint64_t> stamp;
 		uint32_t gen = 0;
 		std::vector<uint32_t> sends, enters, chat_from;
+		std::vector<uint32_t> sends_k; // the sent players' Morton-sorted indices, for copying runs of srec_
 		std::vector<std::pair<uint32_t, std::pair<int8_t, int8_t>>> bobs;
 		std::vector<uint32_t> words; // scan_run's output for one viewer
 		std::vector<uint32_t> scan_tmp; // scan_run2's per-candidate words for one run
@@ -142,6 +143,7 @@ class World : public NetHandler {
 	std::vector<std::string> names_;
 	std::vector<std::pair<float, float>> dirs_;
 	std::vector<std::array<uint8_t, STATE_RECORD>> recs_;
+	std::vector<std::array<uint8_t, STATE_RECORD>> srec_; // this tick's wire rows in Morton order (index k): runs copy whole
 	std::vector<bool> changed_;
 	std::vector<std::optional<Player>> players_;
 	std::vector<View> views_;

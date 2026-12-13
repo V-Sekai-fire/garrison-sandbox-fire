@@ -1,5 +1,6 @@
 #include <unordered_map>
 #include "world.hpp"
+#include "morton_tree.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -28,24 +29,12 @@ static std::pair<size_t, size_t> cell_xy(float x, float y) {
 // (tools/aoi: straddling pairs 60 to 36 in 2D). GRID is 400, so 9 bits an axis and MCELLS codes.
 constexpr size_t MBITS = 9, MCELLS = (size_t)1 << (2 * MBITS);
 static_assert(GRID <= ((size_t)1 << MBITS), "a cell coordinate fits MBITS bits");
-static uint32_t spread_bits(uint32_t v) {
-	v &= 0x1ff;
-	v = (v | (v << 8)) & 0x00ff00ffu;
-	v = (v | (v << 4)) & 0x0f0f0f0fu;
-	v = (v | (v << 2)) & 0x33333333u;
-	v = (v | (v << 1)) & 0x55555555u;
-	return v;
+static uint32_t morton(size_t cx, size_t cy) { return morton2d((uint32_t)cx, (uint32_t)cy); }
+static std::pair<size_t, size_t> unmorton(uint32_t m) {
+	uint32_t x, y;
+	morton2d_inverse(m, x, y);
+	return {x, y};
 }
-static uint32_t morton(size_t cx, size_t cy) { return spread_bits((uint32_t)cx) | (spread_bits((uint32_t)cy) << 1); }
-static uint32_t gather_bits(uint32_t v) {
-	v &= 0x55555555u;
-	v = (v | (v >> 1)) & 0x33333333u;
-	v = (v | (v >> 2)) & 0x0f0f0f0fu;
-	v = (v | (v >> 4)) & 0x00ff00ffu;
-	v = (v | (v >> 8)) & 0x0000ffffu;
-	return v;
-}
-static std::pair<size_t, size_t> unmorton(uint32_t m) { return {gather_bits(m), gather_bits(m >> 1)}; }
 
 static size_t stock_cell(float x, float y) {
 	size_t cx = std::min((size_t)((double)x / STOCK_CELL), STOCK_GRID - 1);
@@ -718,6 +707,7 @@ void World::encode_and_grid() {
 			fl_[j] = f;
 		}
 	});
+	tree_.build((uint32_t)m, [&](uint32_t j) { return (uint32_t)(keys_[j] >> 32); }, px_.data(), py_.data());
 	pool_.parallel_for(MCELLS + 1, [&](size_t lo, size_t hi, int) {
 		size_t j = (size_t)(std::lower_bound(keys_.begin(), keys_.end(), (uint64_t)lo << 32) - keys_.begin());
 		for (size_t c = lo; c < hi; c++) {
@@ -954,9 +944,7 @@ bool World::commit_finish() {
 // Fan-out: every view is its own, so each core builds a share (while the
 // tick's last commits are in flight), then each core sends a share (after).
 void World::build_views() {
-	live_.clear();
-	for (size_t v = 0; v < alive_.size(); v++)
-		if (alive_[v]) live_.push_back(v);
+	live_.assign(items_.begin(), items_.end()); // the alive players in Morton order: neighbours read the same runs
 	pool_.parallel_for(live_.size(), [&](size_t lo, size_t hi, int th) {
 		Scratch &sc = scratch_[(size_t)th];
 		for (size_t k = lo; k < hi; k++) build_view(live_[k], sc);
@@ -996,35 +984,26 @@ void World::build_view(size_t v, Scratch &sc) {
 	for (auto [idx, id] : view.vis) stamp_[idx] = was | id;
 	sends_.clear(), enters_.clear(), chat_from_.clear(), view.vis_new.clear();
 	float vx = xs_[v], vy = ys_[v];
-	const float R = AOI_KEEP;
-	size_t y0 = cell_xy(0, std::max(vy - R, 0.0f)).second, y1 = cell_xy(0, std::max(vy + R, 0.0f)).second;
-	for (size_t gy = y0; gy <= y1; gy++) {
-		float top = (float)gy * CELL, bot = (float)(gy + 1) * CELL;
-		float dy = vy < top ? top - vy : vy > bot ? vy - bot : 0.0f;
-		if (dy > R) continue;
-		float w = std::sqrt(R * R - dy * dy) + 0.01f;
-		size_t x0 = cell_xy(std::max(vx - w, 0.0f), 0).first, x1 = cell_xy(std::max(vx + w, 0.0f), 0).first;
-		for (size_t gx = x0; gx <= x1; gx++) { // a row's cells are not one run in Morton order: each cell's own run
-			uint32_t mc = morton(gx, gy);
-			size_t a = start_[mc], b = start_[(size_t)mc + 1];
-			for (size_t k = a; k < b; k++) {
-				float ddx = px_[k] - vx, ddy = py_[k] - vy, d2 = ddx * ddx + ddy * ddy;
-				if (d2 > AOI_KEEP * AOI_KEEP) continue;
-				uint32_t q = items_[k];
-				if (q == v) continue;
-				uint32_t id = gid_[k];
-				if (plant_split_ && split_pair(ids_[v], id)) continue; // planted split brain: this pair never sees each other
-				bool seen = stamp_[q] == (was | id);
-				if (!seen && d2 > AOI * AOI) continue;
-				stamp_[q] = kept | id;
-				view.vis_new.push_back({q, id});
-				uint8_t f = fl_[k];
-				if (!seen) enters_.push_back(q), sends_.push_back(q);
-				else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
-				if ((f & FL_CHAT) && d2 <= AOI * AOI) chat_from_.push_back(q);
-			}
+	// The candidates: the runs of Morton-sorted players the radix tree's AABB query returns for the viewer's box
+	// (morton_tree.hpp, the port of contract-spatial-oracle's pbvh query), filtered here by exact distance.
+	tree_.query(vx - AOI_KEEP, vy - AOI_KEEP, vx + AOI_KEEP, vy + AOI_KEEP, [&](uint32_t a, uint32_t b) {
+		for (size_t k = a; k < b; k++) {
+			float ddx = px_[k] - vx, ddy = py_[k] - vy, d2 = ddx * ddx + ddy * ddy;
+			if (d2 > AOI_KEEP * AOI_KEEP) continue;
+			uint32_t q = items_[k];
+			if (q == v) continue;
+			uint32_t id = gid_[k];
+			if (plant_split_ && split_pair(ids_[v], id)) continue; // planted split brain: this pair never sees each other
+			bool seen = stamp_[q] == (was | id);
+			if (!seen && d2 > AOI * AOI) continue;
+			stamp_[q] = kept | id;
+			view.vis_new.push_back({q, id});
+			uint8_t f = fl_[k];
+			if (!seen) enters_.push_back(q), sends_.push_back(q);
+			else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
+			if ((f & FL_CHAT) && d2 <= AOI * AOI) chat_from_.push_back(q);
 		}
-	}
+	});
 	if (chat_idx_[v] != NONE) chat_from_.push_back((uint32_t)v);
 	Buf &out = view.out;
 	for (uint32_t q : enters_) {

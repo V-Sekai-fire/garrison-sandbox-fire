@@ -4,6 +4,7 @@
 #pragma once
 #include "core.hpp"
 #include "fdb_layer.hpp"
+#include "morton_tree.hpp"
 #include "tidepool.hpp"
 #include "tick_pool.hpp"
 #include "udp.hpp"
@@ -150,6 +151,7 @@ class World : public NetHandler {
 	std::unordered_map<uint32_t, std::pair<Session *, uint32_t>> pending_;
 	// grid
 	std::vector<uint32_t> start_, items_, gid_;
+	MortonTree tree_; // over the Morton-sorted players, rebuilt each tick (encode_and_grid)
 	std::vector<uint64_t> keys_;
 	std::vector<float> px_, py_;
 	std::vector<uint8_t> fl_;

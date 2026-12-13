@@ -23,23 +23,31 @@ sees holds every confirmed player).
 Level: **L5b**, the paired probe at 4,000 players on the runner, periods 3 to
 4, seeds 3, 6, 106, 44, 1, 28, 19, 2 (round 2's crowd classes 1 to 8).
 
-Signal, fixed now: per seed, d = the candidate's tick jitter p99 minus the
-base's, from the bot's hold line (ms; lower is better). Server tick wall
-(sim + fdb + fanout) and cores per 1,000 players are side numbers; burning CPU
-off the serial path is allowed. A seed succeeds when d < 0. Level verdict by
-the paired standard error: a tie unless n(Σd)² > 4(nΣd² − (Σd)²); better
-when it is not a tie and Σd < 0. A candidate is kept when it passes the gate
-and the verdict is better. Winner among kept candidates: lowest mean d; a tie
-by the same rule goes to the simpler code. The round reports which crowd
-classes moved.
+Success, fixed before any result (amended before results, operator: "that
+needs to be frontier learning"; the first text kept a change on a paired
+significance test of tick p99, which is a cost, not frontier success): a seed
+succeeds when the probe's hold passes every check of the bot (tick jitter,
+input latency, visibility, odds, the crowd at the hotspot). s is the successes
+of 8, for the base and for the candidate sides of the same run (paired on the
+same runner). Regret of a level `1[s >= 1] - s/8`; a level with regret above 0
+is the frontier. A player is kept when it passes the gate and its s on the
+frontier level is higher than the base's s. Level search: when base and
+candidate both pass 8 of 8, the level is mastered and the next one runs at
+1,000 more players (L5c 5,000, L5d 6,000); when the base passes 0 of 8, the
+next one runs at 1,000 fewer. Cost, for ties only: per seed d = the
+candidate's tick jitter p99 minus the base's; among players of equal s the
+lower mean d wins, a tie by the paired standard error (n(Σd)² > 4(nΣd² −
+(Σd)²) or it is a tie) going to the simpler code. Server tick wall and cores
+per 1,000 players are side numbers; burning CPU off the serial path is
+allowed. The round reports which crowd classes moved.
 
-Planted lanes (the level counts only when both hold):
+Planted lanes (calibration; the level counts only when both hold):
 
-- **null:** main against main; the verdict must be a tie.
+- **null:** main against main; s must not rise.
 - **slow:** `--plant-slow 1500` (about 5 ms a tick of serial work at 4,000);
-  the verdict must be worse.
+  s must fall, or, where the base already fails, d must be above 0.
 
-Players, one change each, in order, each kept only when the verdict is better:
+Players, one change each, in order, each kept only when frontier success rises:
 
 - **P1** `--fdb-budget-ms 1` in `run.sh` (20 on main). Found 8 of 8 lower
   tick p99 on seeds 1 to 8 (PR 64); those seeds repeat one problem, so it

@@ -16,9 +16,10 @@ work.
 ## Story beats justify the player's mechanics
 
 The story is spent on the players. A beat stays only if it explains something a
-player does or meets; a mechanic that players meet gets a beat. The enemy gets
-no story of its own: it is plain, and its beats exist only to explain the front
-the players fight on.
+player does or meets, or keeps the world feeling alive to them; a mechanic that
+players meet gets a beat. The enemy is plain but not absent: it gets a few beats
+of its own (below), each one something a player sees happen, none told only in
+lore.
 
 | Beat | What it justifies for the player |
 | --- | --- |
@@ -36,6 +37,21 @@ the players fight on.
 | Demon lords are many | a war ends and another begins: seasons, each graded |
 | Watch towers | the Tower's 10 s warning of the next jump |
 | Works fall without upkeep | decay, and Resource hauled to keep a front supplied |
+
+### The enemy's beats (what players see her do)
+
+These keep the illusion of a living world: she acts when no one is watching, and
+the world shows it. Each is cheap: a change sent once on an extension message,
+or drawn by the client from state it already has.
+
+| Beat | What players see | Cost |
+| --- | --- | --- |
+| Her banner goes up | when the hotspot jumps, her banner rises at the new cell and her folk march in from the edge of view, not out of nothing | one extension message a jump to viewers in range; the march is the Host's units, already paid |
+| She digs in | between jumps, the cell she holds grows her own works (stakes, a ditch), so a front left alone gets harder | her SCULPT on Garrison's overlay, sent on change |
+| She leaves scars | a POI or Port she pressed keeps her mark until a Cleansing clears it; a player coming back sees where she has been | one bit a cell on the overlay, sent on change |
+| Her folk fall back | cleansed units retreat toward her next cell instead of vanishing | the Host's units moving, already paid |
+| Her herald speaks | one proclamation when a war opens and one when it closes, in her voice, naming what she took and what she lost | two text messages a war to every player |
+| Other wars burn | fires and smoke at the far edge of the map hint at other demon lords' fronts elsewhere | none: the client draws them from the seed, never from the server |
 
 Revision 2026-12-12: the four mechanics of the first draft that broke the frozen
 core are rewritten (USE odds, riding, sculpted terrain, slowing the hotspot; see
@@ -129,14 +145,14 @@ hotspot.
 ## The Host (visible, not playable)
 
 The host of a rival Countess, a demon lord, one of many, with no Demon Lord
-above her. She has no story beyond her beats in the table above. She is a
-server-side AI, never a player role.
-She uses the same extension primitives (her own folk and dragons) with a fixed
-re-weighting of her own effects and a fixed ability. At each jump of the hotspot
-she marches her folk to the new cell (COMMAND) and presses the Ports and POI
-there with **pressure**: a per-cell value that rises while she holds a cell and
-falls under Cleansings and wards. Pressure is Garrison's own state; the
-hotspot's path and timing are the core's and nothing slows or moves them.
+above her. Her story is only what players see her do (the enemy's beats above).
+She is a server-side AI, never a player role. She uses the same extension
+primitives (her own folk and dragons) with a fixed re-weighting of her own
+effects and a fixed ability. At each jump of the hotspot she marches her folk to
+the new cell (COMMAND) and presses the Ports and POI there with **pressure**: a
+per-cell value that rises while she holds a cell and falls under Cleansings and
+wards. Pressure is Garrison's own state; the hotspot's path and timing are the
+core's and nothing slows or moves them.
 
 ## Points of interest (POI): things to defend
 
@@ -269,10 +285,11 @@ extension messages.
 | SCULPT overlay | none | cells change rarely; sent on change, to viewers of the cell |
 | The Host and its pressure | **paid during scoring**: it stands on the hotspot, where the crowd is | its units capped (64), sent as one compact frame a tick to viewers within 155 units, at the far rate past 50; counts toward bytes per player (the tie-break) |
 | POI | none during scoring unless held | a few bits a POI on change |
+| The enemy's beats | **paid during scoring**, small: a banner message a jump and her works and scars on change, all at the hotspot; fall-backs are the Host's own capped units; the herald only if a war opens or closes in the window; far fires cost nothing | the same, plus the herald's two messages a war to every player |
 
-So the one mechanic that costs during scoring is the Host. It must be measured
-on the paired probe (CHANGELOG round 2) before it ships, and sized so its frame
-stays small next to the core frames.
+So the one mechanic that costs during scoring is the Host, with its beats. It
+must be measured on the paired probe (CHANGELOG round 2) before it ships, and
+sized so its frame stays small next to the core frames.
 
 ## Art: real 3D
 

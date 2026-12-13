@@ -126,6 +126,7 @@ class World : public NetHandler {
 		std::vector<uint32_t> sends, enters, chat_from;
 		std::vector<std::pair<uint32_t, std::pair<int8_t, int8_t>>> bobs;
 		std::vector<uint32_t> words; // scan_run's output for one viewer
+		std::vector<uint32_t> scan_tmp; // scan_run2's per-candidate words for one run
 		Tx tx;
 		uint64_t bytes = 0;
 	};

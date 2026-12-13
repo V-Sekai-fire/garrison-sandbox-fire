@@ -86,6 +86,12 @@ Players, one change each, in order, each kept only when frontier success rises:
   row, so the wire rows cannot be the FDB value).
 - **P3** the fanout claims ports from an atomic counter; async senders,
   64-message GSO batches.
+  Simmed first (`tools/sim/send_owners.c`, loopback, 8 threads, 20,000
+  viewers of 1,400 bytes): ports owned by one thread 14.80 ms a tick against
+  14.90 shared (−0.7%), batches of 64 14.04 (−5.8%), p99 within 1 ms; at
+  4,000 viewers no difference. The send's cost is the kernel's per datagram
+  and already scales with threads (4.9 ms on 4, 3.1 ms on 8), so P3 does not
+  run; the batch of 64 is a one-constant change kept for a later round.
 - **P4** the simulation per block: intents per port, the USE draws from
   (seed, tick, player), no colour lockstep.
 - **P5** port groups as processes, only if P2 to P4 leave cores idle.

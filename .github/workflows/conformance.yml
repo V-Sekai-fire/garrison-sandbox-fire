@@ -30,11 +30,14 @@ on:
       base:
         description: the probe's base ref, run on the same runner as this ref
         default: main
+      cand_flags:
+        description: the probe's candidate-only server flags (GARRISON_FLAGS, e.g. --fdb-budget-ms 5); the base runs without
+        default: ""
       seeds:
         description: the probe's seeds, a JSON list (tools/frontier/seeds.cpp picks a level's 8)
         default: "[1, 2, 3, 4, 5, 6, 7, 8]"
       profile:
-        description: BPF-profile the server at each ramp step
+        description: BPF-profile the server at each ramp step (a probe also gets flamegraphs, base, candidate and their difference)
         type: boolean
         default: false
       start:
@@ -49,8 +52,9 @@ on:
 
 concurrency:
   # One run per pull request: a new push cancels that PR's older run. Pushes
-  # to main and manual (ramp) runs are never cancelled.
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # to main and manual runs (ramps, probes) get a group each, so they are never
+  # cancelled and a sweep's probes run side by side.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -108,7 +112,7 @@ jobs:
     needs: tide-bot
     if: github.event_name == 'workflow_dispatch' && inputs.probe != '0'
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 25 # two sides, each a ramp to the load and 60 s held, profiled
     strategy:
       fail-fast: false
       matrix:
@@ -134,24 +138,52 @@ jobs:
           PROBE_N: ${{ inputs.probe }}
           PROFILE: ${{ inputs.profile }}
           SEED: ${{ matrix.seed }}
+          CAND_FLAGS: ${{ inputs.cand_flags }}
         # one run each, on the same runner; odd seeds run the base first
         run: |
           order="base cand"; [ $((SEED % 2)) = 0 ] && order="cand base"
           for side in $order; do
-            dir=/entry; [ "$side" = base ] && dir=/entry/.base
-            WORKDIR=$dir bash entry/tools/ci/check.sh "$GITHUB_WORKSPACE/entry" "$SEED" probe || true
+            dir=/entry flags=$CAND_FLAGS; [ "$side" = base ] && dir=/entry/.base flags=
+            GARRISON_FLAGS=$flags WORKDIR=$dir bash entry/tools/ci/check.sh "$GITHUB_WORKSPACE/entry" "$SEED" probe || true
             docker exec -u 0 box pkill -u entrant || true
             for _ in $(seq 1 30); do docker exec box pgrep -u entrant >/dev/null || break; sleep 1; done
             mv out "out-$side"
           done
           b=$(grep -oE "[0-9.]+ per 1,000" out-base/probe.txt | cut -d' ' -f1)
           c=$(grep -oE "[0-9.]+ per 1,000" out-cand/probe.txt | cut -d' ' -f1)
-          line="paired, seed $SEED, order $order: base $b, candidate $c cores per 1,000 players: change $(python3 -c "print(f'{($c - $b) / $b * 100:+.1f}%')")"
+          # the bot's last summary line: tick jitter and the verdict, beside the CPU
+          p99() { grep -E "^ *[0-9]+ players \| " "$1/bot.log" | tail -1 | grep -oE "p99 [0-9]+" | head -1 | cut -d' ' -f2; }
+          verdict() { grep -E "^ *[0-9]+ players \| " "$1/bot.log" | tail -1 | cut -d'|' -f2 | tr -d ' '; }
+          # the signal is the tick's wall time (Amdahl: its serial part limits the players held),
+          # sim + fdb + fanout averaged over the held window, and its worst tick; CPU is a side number
+          wall() { awk -v n="$PROBE_N" '/^tick [0-9]+ \|/ { match($0, /online [0-9]+/); on = substr($0, RSTART + 7, RLENGTH - 7) + 0
+              if (on < 0.99 * n) next; match($0, /sim [0-9.]+ms fdb [0-9.]+ms fanout [0-9.]+ms/); split(substr($0, RSTART, RLENGTH), f, /[a-z ]+|ms/)
+              t = 0; for (i in f) t += f[i]; s += t; k++; match($0, /worst [0-9.]+ms/); w = substr($0, RSTART + 6, RLENGTH - 8) + 0; if (w > m) m = w }
+            END { if (k) printf "%.2f ms a tick (worst %.1f)", s / k, m; else printf "no held window" }' "$1/server.log"; }
+          line="paired, seed $SEED, order $order, candidate flags '${CAND_FLAGS}': tick wall base $(wall out-base), candidate $(wall out-cand) | tick p99 base $(p99 out-base) ms $(verdict out-base), candidate $(p99 out-cand) ms $(verdict out-cand) | cores per 1,000 players base $b, candidate $c ($(python3 -c "print(f'{($c - $b) / $b * 100:+.1f}%')"))"
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
           mkdir -p out && mv out-base out-cand out/ && echo "$line" >out/paired.txt
           # the exact binaries, so BPF offsets map to source lines (addr2line)
           cp entry/build/garrison-server out/garrison-server-cand
           cp entry/.base/build/garrison-server out/garrison-server-base
+      - name: Flamegraphs, base, candidate and candidate against base
+        if: inputs.profile
+        env:
+          PROBE_N: ${{ inputs.probe }}
+          SEED: ${{ matrix.seed }}
+        # the windows at the held load only (all windows if none reached it); in
+        # the difference, red is where the candidate spends more than the base
+        run: |
+          git clone -q https://github.com/brendangregg/FlameGraph.git fg && git -C fg checkout -q 41fee1f99f9276008b7cd112fca19dc3ea84ac32
+          mkdir -p out/flame
+          for side in base cand; do
+            python3 entry/tools/ci/fold.py "out/out-$side/profile" $((PROBE_N * 99 / 100)) >"out/flame/$side.folded"
+            [ -s "out/flame/$side.folded" ] || python3 entry/tools/ci/fold.py "out/out-$side/profile" >"out/flame/$side.folded"
+            fg/flamegraph.pl --title "garrison-server $side, seed $SEED, $PROBE_N players" "out/flame/$side.folded" >"out/flame/$side.svg"
+          done
+          fg/difffolded.pl -n out/flame/base.folded out/flame/cand.folded |
+            fg/flamegraph.pl --title "candidate against base, seed $SEED (red: more in candidate)" >out/flame/diff.svg
+          echo "flamegraphs: $(wc -l <out/flame/base.folded) base and $(wc -l <out/flame/cand.folded) candidate stacks" >>"$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@v6
         with:

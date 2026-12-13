@@ -3,7 +3,7 @@
 # finds garrison-server (inside the box container) and samples its user and
 # kernel stacks for 15 s once a minute, so every ramp step gets a window.
 # Usage: profile.sh <out dir> (runs until the server exits). Summarise with
-# tools/ci/profile_summary.py.
+# tools/ci/profile_summary.py; fold the full stacks for a flamegraph with tools/ci/fold.py.
 set -uo pipefail
 OUT=$1
 mkdir -p "$OUT"
@@ -15,7 +15,7 @@ while [ -e /proc/"$PID" ]; do # not kill -0: the server is another user
 	on=$(grep -E "^tick [0-9]+ \|" out/server.log 2>/dev/null | tail -1 | grep -oE "online [0-9]+" | cut -d' ' -f2 || true)
 	# shellcheck disable=SC2024 # the file is meant to be the runner's
 	sudo bpftrace -q -e "
-profile:hz:199 /pid == $PID/ { @top[ustack(perf, 1), kstack(2)] = count(); @thread[comm] = count(); }
+profile:hz:199 /pid == $PID/ { @top[ustack(perf, 1), kstack(2)] = count(); @stack[comm, ustack(perf), kstack(perf)] = count(); @thread[comm] = count(); }
 interval:s:15 { exit(); }" >"$OUT/w$(printf %02d $i)-online${on:-0}.txt" 2>&1
 	i=$((i + 1))
 	sleep 45

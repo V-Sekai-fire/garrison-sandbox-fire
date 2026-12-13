@@ -152,8 +152,8 @@ jobs:
           b=$(grep -oE "[0-9.]+ per 1,000" out-base/probe.txt | cut -d' ' -f1)
           c=$(grep -oE "[0-9.]+ per 1,000" out-cand/probe.txt | cut -d' ' -f1)
           # the bot's last summary line: tick jitter and the verdict, beside the CPU
-          p99() { grep -E " players \| " "$1/bot.log" | tail -1 | grep -oE "p99 [0-9]+" | head -1 | cut -d' ' -f2; }
-          verdict() { grep -E " players \| " "$1/bot.log" | tail -1 | cut -d'|' -f2 | tr -d ' '; }
+          p99() { grep -E "^ *[0-9]+ players \| " "$1/bot.log" | tail -1 | grep -oE "p99 [0-9]+" | head -1 | cut -d' ' -f2; }
+          verdict() { grep -E "^ *[0-9]+ players \| " "$1/bot.log" | tail -1 | cut -d'|' -f2 | tr -d ' '; }
           # the signal is the tick's wall time (Amdahl: its serial part limits the players held),
           # sim + fdb + fanout averaged over the held window, and its worst tick; CPU is a side number
           wall() { awk -v n="$PROBE_N" '/^tick [0-9]+ \|/ { match($0, /online [0-9]+/); on = substr($0, RSTART + 7, RLENGTH - 7) + 0

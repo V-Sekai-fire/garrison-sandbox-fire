@@ -98,6 +98,16 @@ sparklines (`tools/ci` BPF: `profile:hz:999` bucketed by ms since
   `encode_and_grid` 1.2; parallel `build_views` 8.3, `send_views` 11.6;
   `poll_until` between ticks 21.9. Every server CPU: a serial head 0 to 4 ms,
   85 to 90% busy 5 to 22 ms, a tail to 30 ms, idle 30 to 50 ms.
+- Desk ramp from 6,000 by 1,000 (70 s steps): PASS to 9,000, FAIL at 10,000.
+  At 9,500 every server CPU is 85 to 98% busy from 4 to 30 ms and the dense
+  phases run 48 to 53 ms ticks: the limit there is CPU a player tick, not a
+  serial step (the head is about 4 ms, FDB 0.23 ms a tick).
+- The desk cannot split load as the official box does (a 32-vCPU load
+  generator on its own machine). Loopback runs the bots' receive on the
+  sender's CPU, about 18% of the server CPUs; steering it to the bots' CPUs
+  (`rps_cpus`) cuts the sender's tick wall 9.20 to 6.27 ms in
+  `tools/sim/send_gso.c`, but the 8 bot CPUs then stall (a VOID step at
+  7,000). Desk numbers stay unsteered and read pessimistic for the server.
 
 ## Round 3 (2026-12-12): the tick's serial path, FDB kept; written before the run
 

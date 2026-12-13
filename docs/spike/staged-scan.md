@@ -12,7 +12,7 @@ no word, within 50 every player near and entered, 50 to 150 due players entered,
 viewer.
 
 | crowd (8,000 players, half in the crowd) | runs decided by the box | viewers differing | scan_run2 | staged |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | radius 150, leaves of 8 | 60.3% | 0 | 53.4 ms | 60.3 ms (0.89x) |
 | radius 300, leaves of 8 | 46.7% | 0 | 30.7 ms | 36.4 ms (0.84x) |
 | radius 600, leaves of 8 | 29.1% | 0 | 21.4 ms | 25.6 ms (0.84x) |

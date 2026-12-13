@@ -197,10 +197,20 @@ jobs:
           name: lanes
           path: out/lanes/
 
-  # The braid's commit order, searched with vsrel (tools/braid).
+  # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
+  # runtime's fixed heap, natively and on FlowRV.
   braid:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - run: bash tools/braid/build.sh "$RUNNER_TEMP/vsrel"
-      - run: bash tools/braid/check.sh "$RUNNER_TEMP/vsrel"
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: cachix/cachix-action@v18
+        with:
+          name: v-sekai-fire
+      - name: The braid in pieces, natively and on FlowRV (the flake's vsrel, vkr_flowrv and guest)
+        run: |
+          nix build --out-link "$RUNNER_TEMP/vsrel" "path:$PWD#vsrel"
+          nix build --out-link "$RUNNER_TEMP/flowrv" "path:$PWD#flowrv"
+          nix build --out-link "$RUNNER_TEMP/guest" "path:$PWD#vsrel-guest"
+          PATH="$RUNNER_TEMP/flowrv/bin:$PATH" VSREL_GUEST="$RUNNER_TEMP/guest/lib/vkr_guest.elf" \
+            bash tools/braid/check.sh "$RUNNER_TEMP/vsrel/bin"

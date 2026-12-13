@@ -27,8 +27,11 @@ jobs:
         with:
           name: v-sekai-fire
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - name: Build the devshell and FoundationDB (pushed by cachix-action)
+      - name: Build the devshell, FoundationDB and vsrel (pushed by cachix-action)
         run: |
           nix build --no-link --print-out-paths \
             "path:$PWD#devShells.x86_64-linux.default" \
-            "path:$PWD#packages.x86_64-linux.foundationdb"
+            "path:$PWD#packages.x86_64-linux.foundationdb" \
+            "path:$PWD#packages.x86_64-linux.vsrel" \
+            "path:$PWD#packages.x86_64-linux.flowrv" \
+            "path:$PWD#packages.x86_64-linux.vsrel-guest"

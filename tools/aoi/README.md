@@ -1,9 +1,9 @@
 # Sub-sims, halos and the phased scan: parked 2026-12-12
 
 Goal: hold the leaderboard's 25,000 players (the peer's count) on the one
-scoring box, one world, by cutting the work per tick. Simmed in vsrel before
-any server change: `tools/aoi/check.sh <vsrel build>` (`tools/braid/build.sh`
-builds the tools), about 6 minutes, every boundary parametric (2D and 3D).
+scoring box, one world, by cutting the work per tick. Simmed in vsrel before any
+server change: `tools/aoi/check.sh <vsrel build>` (`nix build .#vsrel`; its
+`bin/` holds the tools), about 6 minutes, every boundary parametric (2D and 3D).
 
 ## The design
 
@@ -46,3 +46,16 @@ builds the tools), about 6 minutes, every boundary parametric (2D and 3D).
    the paired probe against main (keep only beyond twice the A/A spread).
 3. Step 2: views per sub-sim from the halo boxes' intervals; step 3: the
    phased outer ring. Run the ramp (validation) only after the probe gains.
+
+## Known (2026-12-13): does not finish on the runtime's fixed heap
+
+`.#vsrel` builds the runtime with its own fixed heap (24M words), as the FlowRV
+guest has it; aoi was written against an 8x heap that is gone.
+
+- [ ] `step_*` and `order_*` finish on the fixed heap (they run out,
+  `!memory`): cut into pieces as `tools/braid`'s are, or the kernel's heap
+  grows with live streams (V-Sekai-fire/hidama-logic-language#38).
+- [ ] The 3D geometry finishes on the fixed heap (the 2D geometry passes).
+- [ ] `3d box_covered` and `3d ring_covered` fail when their control is
+  incomplete: today they compare two incomplete counts and print `ok`.
+- [x] The 8x heap patch (`tools/braid/build.sh`): removed.

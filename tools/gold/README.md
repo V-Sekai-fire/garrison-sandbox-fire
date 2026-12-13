@@ -23,7 +23,7 @@ missed.
    `check.sh` runs every piece on vsrel's native runtime and fails on any
    violation or any incomplete piece.
 
-Built with the vsrel toolchain of `tools/braid/build.sh`.
+Built with the flake's vsrel (`nix build .#vsrel`; its `bin/` is the build dir).
 
 Measured 2026-12-12 on the desk, 30 s of 200 players: 1,126,846 pairs and
 409,235 records, 0 violations, 88 s on 12 CPUs. With `--plant-split 2000` (1 in

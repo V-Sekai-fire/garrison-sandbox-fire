@@ -10,3 +10,6 @@ build/
 # Python bytecode: never committed
 __pycache__/
 *.pyc
+/web-out/
+# Godot editor cache: never committed
+client/.godot/

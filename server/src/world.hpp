@@ -64,6 +64,7 @@ class World : public NetHandler {
 	World(uint64_t seed, TerrainMap map, Udp &udp, IFdb &fdb, TickPool &pool, int blocks, int reach, bool plant);
 	void on_open(Session *s) override;
 	bool on_msg(Session *s, const CMsg &m) override;
+	bool on_msg_parallel(Session *s, const CMsg &m) override;
 	void on_close(Session *s) override;
 	// One tick after its messages: simulate, grid, commit rows, fan out.
 	void step();

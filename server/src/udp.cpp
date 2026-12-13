@@ -340,6 +340,140 @@ void Udp::on_datagram(int si, const uint8_t *d, size_t n, const sockaddr_in6 &fr
 	}
 }
 
+// ---- the parallel drain ----
+// Every port drained at the start of a tick by whichever core is free. A drain reads the
+// session table and the handler's tables and writes only its own sessions (a session lives on
+// one port); anything that adds, removes or touches shared state is deferred to apply().
+
+void Udp::drain(int si, NetHandler &h, Rx &rx, Deferred &out) {
+	for (;;) {
+		for (int i = 0; i < 64; i++) {
+			rx.iov[i] = {rx.bufs[i], sizeof rx.bufs[i]};
+			rx.msgs[i].msg_hdr = {};
+			rx.msgs[i].msg_hdr.msg_name = &rx.from[i];
+			rx.msgs[i].msg_hdr.msg_namelen = sizeof rx.from[i];
+			rx.msgs[i].msg_hdr.msg_iov = &rx.iov[i];
+			rx.msgs[i].msg_hdr.msg_iovlen = 1;
+		}
+		int r = recvmmsg(socks_[si], rx.msgs, 64, MSG_DONTWAIT, nullptr);
+		if (r <= 0) {
+			if (r < 0 && errno == EINTR) continue;
+			break;
+		}
+		for (int i = 0; i < r; i++) {
+			out.bytes_in += rx.msgs[i].msg_len;
+			drain_one(si, rx.bufs[i], rx.msgs[i].msg_len, rx.from[i], h, out);
+		}
+		if (r < 64) break;
+	}
+}
+
+void Udp::drain_one(int si, const uint8_t *d, size_t n, const sockaddr_in6 &from, NetHandler &h, Deferred &out) {
+	if (n == 0) return;
+	uint64_t key = addr_key(si, from);
+	auto defer_raw = [&] {
+		Deferred::Item it;
+		it.key = key, it.from = from, it.d.assign(d, d + n);
+		out.items.push_back(std::move(it));
+		out.raw_keys.push_back(key);
+	};
+	if (std::find(out.raw_keys.begin(), out.raw_keys.end(), key) != out.raw_keys.end()) return defer_raw();
+	if (d[0] == K_HELLO) { // stateless: the cookie is a function of the address and the secret
+		if (n < HELLO_MIN) return;
+		uint64_t nonce = u64at(d + 1), c = cookie(from, nonce, epoch());
+		uint8_t r[17] = {K_CHALLENGE};
+		std::memcpy(r + 1, &nonce, 8);
+		std::memcpy(r + 9, &c, 8);
+		reply(si, from, r, 17);
+		return;
+	}
+	if (d[0] != K_DATA) return defer_raw();
+	if (n < DATA_HDR) return;
+	auto f = sessions_.find(key);
+	if (f == sessions_.end()) return;
+	Session *s = f->second.get();
+	if (s->kill || u32at(d + 1) != s->id) return;
+	uint32_t ack = u32at(d + 5);
+	uint16_t nrel;
+	std::memcpy(&nrel, d + 19, 2);
+	struct R {
+		uint32_t seq;
+		const uint8_t *b;
+		size_t n;
+	};
+	R rel[128];
+	size_t p = DATA_HDR, k = 0;
+	for (uint16_t i = 0; i < nrel; i++) {
+		if (n < p + REL_HDR) return;
+		uint32_t seq = u32at(d + p);
+		uint16_t len;
+		std::memcpy(&len, d + p + 4, 2);
+		p += REL_HDR;
+		if (n < p + len) return;
+		if (k < 128) rel[k++] = {seq, d + p, len};
+		p += len;
+	}
+	s->last_rx = now_ns();
+	s->bytes += n;
+	bool ok = s->bytes <= MAX_BYTES_PER_TICK;
+	while (!s->out.empty() && s->out.front().seq < ack) {
+		s->out_bytes -= s->out.front().bytes().size();
+		s->out.pop_front();
+	}
+	for (size_t i = 0; i < k && ok; i++) {
+		if (rel[i].seq < s->recv_next) continue;
+		if (rel[i].seq > s->recv_next) {
+			if (s->ooo.size() < 64) s->ooo.emplace(rel[i].seq, Buf(rel[i].b, rel[i].b + rel[i].n));
+			continue;
+		}
+		ok &= drain_deliver(s, rel[i].b, rel[i].n, h, out);
+		s->recv_next++;
+		for (auto o = s->ooo.find(s->recv_next); ok && o != s->ooo.end(); o = s->ooo.find(s->recv_next)) {
+			Buf b = std::move(o->second);
+			s->ooo.erase(o);
+			ok &= drain_deliver(s, b.data(), b.size(), h, out);
+			s->recv_next++;
+		}
+	}
+	if (!ok || s->msgs > MAX_MSGS_PER_TICK) s->kill = true; // sweep() closes it with a BYE
+}
+
+bool Udp::drain_deliver(Session *s, const uint8_t *body, size_t n, NetHandler &h, Deferred &out) {
+	size_t p = 0;
+	CMsg m;
+	while (n - p >= 2) {
+		uint16_t len;
+		std::memcpy(&len, body + p, 2);
+		if (len == 0) return false;
+		if (n - p - 2 < len) break;
+		uint8_t opc = body[p + 2];
+		if (!parse_client(opc, body + p + 3, len - 1, m)) return false;
+		s->msgs++;
+		if (m.kind != 0 && (s->deferred_at == out.gen || !h.on_msg_parallel(s, m))) {
+			s->deferred_at = out.gen;
+			Deferred::Item it;
+			it.s = s, it.key = s->key, it.m = std::move(m);
+			out.items.push_back(std::move(it));
+		}
+		p += 2 + (size_t)len;
+	}
+	return p == n;
+}
+
+void Udp::apply(int si, Deferred &out, NetHandler &h) {
+	stats.bytes_in += out.bytes_in;
+	for (auto &it : out.items) {
+		if (!it.s) {
+			on_datagram(si, it.d.data(), it.d.size(), it.from, h);
+			continue;
+		}
+		auto f = sessions_.find(it.key); // closed since the drain: a deferred datagram or message replaced it
+		if (f == sessions_.end() || f->second.get() != it.s || it.s->kill) continue;
+		if (!h.on_msg(it.s, it.m)) close(it.key, true, h);
+	}
+	out.items.clear();
+}
+
 // ---- sending ----
 
 static void put_data_header(Buf &b, uint32_t session, uint32_t ack, uint32_t tick, uint32_t rel_next, uint8_t seg,

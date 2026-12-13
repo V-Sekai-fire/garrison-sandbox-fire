@@ -197,6 +197,17 @@ bool World::on_msg(Session *s, const CMsg &m) {
 	return false; // anything but HELLO first: drop
 }
 
+// A drain's share of on_msg (any core, one core a session at a time): the MOVE of a player in
+// the world who is not casting. It reads conn_slot_ and writes only that player's slot; joins,
+// USE (the shared RNG), chat and the rest wait for the ordered pass.
+bool World::on_msg_parallel(Session *s, const CMsg &m) {
+	if (m.kind != op::C_MOVE) return false;
+	auto it = conn_slot_.find(s->conn);
+	if (it == conn_slot_.end() || players_[it->second]->cast) return false;
+	on_move(it->second, m.seq, m.x, m.y);
+	return true;
+}
+
 void World::sweep_pending() {
 	if (tick % TICK_HZ != 0) return;
 	for (auto it = pending_.begin(); it != pending_.end();) {

@@ -27,6 +27,7 @@
 #include "world.hpp"
 #include "sim_fdb.hpp"
 #include <memory>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -161,9 +162,25 @@ int main(int argc, char **argv) {
 	int64_t next = Udp::now_ns(), last_report = next;
 	uint64_t ticks = 0, late = 0;
 	double worst = 0;
+	std::vector<Rx> rx((size_t)pool.threads());
+	std::vector<Deferred> deferred((size_t)udp.ports());
+	uint64_t gen = 0;
+	double rx_ms = 0;
 	for (;;) {
-		udp.poll_until(next, w);
+		udp.poll_until(next, w); // between ticks, on this thread
 		int64_t t0 = Udp::now_ns();
+		// Tick start: every port drained to empty by whichever core is free (the next port from
+		// a shared counter), then the deferred work port by port in arrival order.
+		gen++;
+		std::atomic<int> next_port{0};
+		pool.parallel_for((size_t)pool.threads(), [&](size_t, size_t, int th) {
+			for (int p; (p = next_port.fetch_add(1, std::memory_order_relaxed)) < udp.ports();) {
+				deferred[(size_t)p].reset(gen);
+				udp.drain(p, w, rx[(size_t)th], deferred[(size_t)p]);
+			}
+		});
+		for (int p = 0; p < udp.ports(); p++) udp.apply(p, deferred[(size_t)p], w);
+		rx_ms += (double)(Udp::now_ns() - t0) / 1e6;
 		w.step();
 		double took = (double)(Udp::now_ns() - t0) / 1e6;
 		worst = std::max(worst, took);
@@ -184,9 +201,9 @@ int main(int argc, char **argv) {
 			double recs_s = (double)(recs - last_recs) / secs, rec_share = out_b > last_out ? 100.0 * 13.0 * (double)(recs - last_recs) / (double)(out_b - last_out) : 0.0;
 			last_recs = recs, last_out = out_b;
 			fprintf(stderr,
-			        "tick %u | online %zu | avg sim %.2fms fdb %.2fms fanout %.2fms | worst %.2fms | late %llu | out %.1f MB/s records %.0f/s (%.1f%% of bytes) dgrams %.0f/s (%.1f other B each) "
+			        "tick %u | online %zu | avg rx %.2fms sim %.2fms fdb %.2fms fanout %.2fms | worst %.2fms | late %llu | out %.1f MB/s records %.0f/s (%.1f%% of bytes) dgrams %.0f/s (%.1f other B each) "
 			        "| fdb commits %llu failed %llu rows %llu colour-conflicts %llu retries %llu gave-up %llu timeouts %llu injected %llu audit %llu/%llu bad unread %llu lost %llu stale %llu split %llu skipped %llu unflushed %llu world-read %.2fms miss %llu crossings %llu kept %llu released %llu | blocks %d colours %d | conns +%llu -%llu slow-kicks %llu tx-drops %llu\n",
-			        w.tick, w.online, w.sim_ms / n, w.fdb_ms / n, w.fan_ms / n, worst, (unsigned long long)late,
+			        w.tick, w.online, rx_ms / n, w.sim_ms / n, w.fdb_ms / n, w.fan_ms / n, worst, (unsigned long long)late,
 			        (double)w.bytes / secs / 1e6, recs_s, rec_share, dg_s, other_b, (unsigned long long)fdb.commits.load(), (unsigned long long)fdb.failures.load(),
 			        (unsigned long long)fdb.rows.load(), (unsigned long long)fdb.colour_conflicts.load(), (unsigned long long)fdb.retries.load(),
 			        (unsigned long long)fdb.gave_up.load(), (unsigned long long)fdb.timeouts.load(), (unsigned long long)fdb.injected.load(), (unsigned long long)w.audit_mismatch,
@@ -194,6 +211,7 @@ int main(int argc, char **argv) {
 			        (unsigned long long)udp.stats.accepted.load(), (unsigned long long)udp.stats.closed.load(),
 			        (unsigned long long)udp.stats.slow_kicks.load(), (unsigned long long)udp.stats.tx_drops.load());
 			w.sim_ms = w.fdb_ms = w.fan_ms = 0;
+			rx_ms = 0;
 			w.bytes = 0;
 			ticks = late = 0;
 			worst = 0;

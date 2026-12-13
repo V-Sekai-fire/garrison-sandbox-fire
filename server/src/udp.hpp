@@ -11,6 +11,8 @@
 #include <map>
 #include <memory>
 #include <netinet/in.h>
+#include <sys/socket.h>
+#include <sys/uio.h>
 #include <unordered_map>
 #include <vector>
 
@@ -42,13 +44,40 @@ struct Session {
 	uint32_t next_seq = 1, recv_next = 1;
 	size_t out_bytes = 0;
 	std::map<uint32_t, Buf> ooo;
+	uint64_t deferred_at = 0; // the drain that deferred one of its messages: its later ones wait too (order)
 };
 
 struct NetHandler {
 	virtual void on_open(Session *s) = 0;
 	virtual bool on_msg(Session *s, const CMsg &m) = 0; // false = drop the client
 	virtual void on_close(Session *s) = 0;
+	// The part of on_msg that may run on any core during a drain (one core a session at a time).
+	// true: handled; false: the message waits for the ordered pass (Udp::apply).
+	virtual bool on_msg_parallel(Session *, const CMsg &) { return false; }
 	virtual ~NetHandler() = default;
+};
+// One port's drain at the start of a tick: what waits for the ordered pass, in arrival
+// order. An item with no session is a whole datagram (CONNECT, BYE, and every later datagram
+// from that address in this drain).
+struct Deferred {
+	struct Item {
+		Session *s = nullptr;
+		uint64_t key = 0;
+		CMsg m;
+		sockaddr_in6 from{};
+		Buf d;
+	};
+	std::vector<Item> items;
+	std::vector<uint64_t> raw_keys;
+	uint64_t gen = 0, bytes_in = 0;
+	void reset(uint64_t g) { items.clear(), raw_keys.clear(), gen = g, bytes_in = 0; }
+};
+// One core's receive buffers.
+struct Rx {
+	uint8_t bufs[64][2048];
+	mmsghdr msgs[64];
+	iovec iov[64];
+	sockaddr_in6 from[64];
 };
 
 struct NetStats {
@@ -76,6 +105,12 @@ class Udp {
 	bool start(const char *bind, uint16_t port, int nports);
 	// Receive and handle datagrams until the monotonic clock reaches deadline_ns.
 	void poll_until(int64_t deadline_ns, NetHandler &h);
+	// Tick start: drain socket si to empty on any core (one core a port at a time). HELLOs are
+	// answered, acks and the handler's parallel messages applied; the rest goes to out.
+	void drain(int si, NetHandler &h, Rx &rx, Deferred &out);
+	// The drains' deferred work, in arrival order (one core).
+	void apply(int si, Deferred &out, NetHandler &h);
+	int ports() const { return (int)socks_.size(); }
 	// One tick's send to one session: queue events, broadcast chunks and rel
 	// frames on the reliable lane, then pack resends + unrel into datagrams.
 	// Safe from several threads at once for different sessions, each with its own Tx.
@@ -102,6 +137,8 @@ class Udp {
 	uint64_t cookie(const sockaddr_in6 &a, uint64_t nonce, uint64_t epoch) const;
 	uint64_t epoch() const { return (uint64_t)((now_ns() - t0_) / 1000000000LL / 10); }
 	void on_datagram(int si, const uint8_t *d, size_t n, const sockaddr_in6 &from, NetHandler &h);
+	void drain_one(int si, const uint8_t *d, size_t n, const sockaddr_in6 &from, NetHandler &h, Deferred &out);
+	bool drain_deliver(Session *s, const uint8_t *body, size_t n, NetHandler &h, Deferred &out);
 	void close(uint64_t key, bool bye, NetHandler &h);
 	void reply(int si, const sockaddr_in6 &to, const uint8_t *d, size_t n);
 	bool deliver(Session *s, const uint8_t *body, size_t n, NetHandler &h);

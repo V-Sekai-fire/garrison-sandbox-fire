@@ -13,7 +13,7 @@ server used 1.81 CPUs. Inclusive shares of the server's samples:
 | Share | Where | Ours? |
 |------:|-------|-------|
 | 50.8% | `Udp::flush` → `sendmmsg` (kernel) | part |
-| ~28% | of that: loopback delivery into the bots' sockets, and the desk's netfilter | no |
+| ~~about 28%~~ | ~~of that: loopback delivery into the bots' sockets, and the desk's netfilter~~ | ~~no~~ |
 | ~22% | of that: our send path to the device (`udp_sendmsg`, `ip_make_skb`, route) | yes |
 | 10.9% | `World::build_view_node` (the AOI walk) | yes |
 | 8.2% | `World::emit_view` (frames from the sends) | yes |
@@ -35,7 +35,9 @@ thread a core. At 6,000 players a player-tick is about 860 B: one datagram.
 ## The inventory
 
 Estimated gain is on our share of the tick; legality is against the rules
-(`docs/CORE.md` in the challenge) and AWS policy.
+(`docs/CORE.md` in the challenge) and AWS policy. ~~Struck out~~: out of our
+control (the rules, the harness's wire format, AWS, or a setting that is not
+a sysctl).
 
 | # | Way | Where it cuts | Est. gain | Legal | Cost |
 |--:|-----|---------------|-----------|-------|------|
@@ -52,15 +54,15 @@ Estimated gain is on our share of the tick; legality is against the rules
 | 11 | Far ring by temporal coherence: re-test only players near the 150 edge | view walk on due ticks | 2x on far work | yes | medium |
 | 12 | `TickPool`: wait on a futex, not spin and `sched_yield` | ~3% | small | yes | small |
 | 13 | Pipeline: send tick t while building t+1 | tick wall time | wall 1.3-1.6x | yes | medium |
-| 14 | Fewer bytes a record where the format allows (fixed by the harness; far rows already every 4th tick) | copy, NIC | small | yes | small |
+| ~~14~~ | ~~Fewer bytes a record where the format allows (fixed by the harness; far rows already every 4th tick)~~ | ~~copy, NIC~~ | ~~small~~ | ~~yes~~ | ~~small~~ |
 | 15 | `setup.sh` sysctls: busy poll, buffer caps (not `*_default`: on CI it reaches the bots) | kernel | small | yes (sysctl only) | small |
-| 16 | qdisc `noqueue`, XPS/RPS by `tc` or sysfs | qdisc lock (`_raw_spin_unlock_irqrestore` 4.6%) | 5-10% of send | unclear: not sysctl | small |
+| ~~16~~ | ~~qdisc `noqueue`, XPS/RPS by `tc` or sysfs~~ | ~~qdisc lock (`_raw_spin_unlock_irqrestore` 4.6%)~~ | ~~5-10% of send~~ | ~~unclear: not sysctl~~ | ~~small~~ |
 | 19 | Watch the ENA PPS allowance (`ethtool -S`: `pps_allowance_exceeded`): AWS shapes, then drops, packets above an instance's PPS limit (web). At one datagram a player-tick, 22,000 players is 440,000 packets a second; if that is over the allowance, packet count is the ceiling, not CPU | measurement | decides 1 vs 4 | yes | small |
-| 20 | Byte queue limits (`enable_bql`) or a shorter Tx queue (`ethtool`, minimum 256): AWS's advice against PPS shaping (web) | Tx queueing | unknown | unclear: not sysctl | small |
+| ~~20~~ | ~~Byte queue limits (`enable_bql`) or a shorter Tx queue (`ethtool`, minimum 256): AWS's advice against PPS shaping (web)~~ | ~~Tx queueing~~ | ~~unknown~~ | ~~unclear: not sysctl~~ | ~~small~~ |
 | 21 | `MSG_ZEROCOPY` / io_uring zerocopy send | copy | **negative**: costs more than a copy below about 16 KB (kernel docs, netdev) | yes | - |
-| 22 | More ENA queues (c6in.2xlarge has 8, its maximum; changing them needs the instance stopped) | Tx | none available | - | - |
-| 17 | Kernel bypass (AF_XDP, DPDK) | all of send | large | **no** (rule) | - |
-| 18 | Skip or merge ticks to a player | datagrams | large | **no** (20 Hz near records) | - |
+| ~~22~~ | ~~More ENA queues (c6in.2xlarge has 8, its maximum; changing them needs the instance stopped)~~ | ~~Tx~~ | ~~none available~~ | - | - |
+| ~~17~~ | ~~Kernel bypass (AF_XDP, DPDK)~~ | ~~all of send~~ | ~~large~~ | ~~**no** (rule)~~ | - |
+| ~~18~~ | ~~Skip or merge ticks to a player~~ | ~~datagrams~~ | ~~large~~ | ~~**no** (20 Hz near records)~~ | - |
 
 ## From the web (2026-12-13)
 
@@ -100,4 +102,4 @@ Largest share and clearly legal first, one change a step, each judged by
 5. **#12, #13** threading.
 
 5x needs #1 to deliver its 3-5x on view work and #2 to #4 to roughly halve our
-send path; the rest are smaller. Ask before #16 and #20 (legality).
+send path; the rest are smaller. #16 and #20 are struck out: `setup.sh` may set sysctls only.

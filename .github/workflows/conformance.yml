@@ -101,6 +101,8 @@ jobs:
           path: bot
       - name: Clean Ubuntu 24.04 box, install.sh, build.sh
         run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
+      - name: setup.sh on the runner (the box shares its network namespace, as the official box runs it)
+        run: sudo bash entry/setup.sh
       - name: run.sh and the ramp
         env:
           RAMP_ARGS: --start ${{ inputs.start || '2000' }} --step ${{ inputs.step || '2000' }} --max ${{ inputs.max || '40000' }}

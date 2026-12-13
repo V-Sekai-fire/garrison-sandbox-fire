@@ -1,13 +1,19 @@
-# Garrison's own runs of the challenge's checks (upstream's tide-bot, read-only):
-# the conformance gate on 8 seeds in parallel (frontier learning: a flaky gate
-# shows as a rate), and a manual ramp. The server and the bots share one
-# 4-vCPU runner, so the ramp is a regression number, not an official score.
+# Garrison's own runs of the challenge's checks (upstream's tide-bot, read-only), tide-bot built once a run:
+# on a pull request, the conformance gate on 8 seeds, the fault lanes, the braid and the Lean build; on a push to
+# main, the gold check (every pair on every 4th tick of a captured run); by hand, the probe and the ramp. The
+# server and the bots share one 4-vCPU runner, so the ramp is a regression number, not an official score.
 name: Conformance and ramp
 
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
+      gold:
+        description: run the gold check
+        type: boolean
+        default: false
       ramp:
         description: also run the ramp
         type: boolean
@@ -67,7 +73,7 @@ jobs:
   gate:
     needs: tide-bot
     # a manual run is a probe or a ramp; the gates run on pull requests and main
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -178,7 +184,7 @@ jobs:
   # release are planted defects the audit must catch; fuzz explores.
   lanes:
     needs: tide-bot
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
@@ -205,10 +211,73 @@ jobs:
           name: lanes-${{ matrix.lane }}
           path: out/lanes/
 
+  # Gold, 1 of 2: the 200-player run in the clean box, recorded with tcpdump and cut into pieces of every
+  # 4th tick (tools/gold/ci.sh). planted hides 1 in 2,000 pairs.
+  gold-capture:
+    needs: tide-bot
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.gold)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [clean, planted]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: entry
+      - uses: actions/download-artifact@v7
+        with:
+          name: tide-bot
+          path: bot
+      - name: Clean Ubuntu 24.04 box, install.sh, build.sh
+        run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
+      - name: The captured run, cut into pieces
+        run: bash entry/tools/gold/ci.sh capture "$GITHUB_WORKSPACE/entry" 1 ${{ matrix.mode }}
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gold-capture-${{ matrix.mode }}
+          path: out/gold/
+
+  # Gold, 2 of 2: every piece checked with vsrel (the flake's), and the verdict: clean must have no violation and
+  # no incomplete piece; planted must have violations.
+  gold-check:
+    needs: gold-capture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [clean, planted]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: cachix/cachix-action@v18
+        with:
+          name: v-sekai-fire
+      - name: vsrel (the flake's)
+        run: nix build --out-link "$RUNNER_TEMP/vsrel" "path:$PWD#vsrel"
+      - uses: actions/download-artifact@v7
+        with:
+          name: gold-capture-${{ matrix.mode }}
+          path: capture
+      - name: Every piece, then the verdict
+        run: |
+          bash tools/gold/ci.sh check "$RUNNER_TEMP/vsrel/bin" capture/pieces
+          cp capture/official-rc out/gold/
+          bash tools/gold/ci.sh verdict ${{ matrix.mode }} out/gold | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gold-verdict-${{ matrix.mode }}
+          path: out/gold/
+
   # The Morton kernels from Lean (server/lean): Trust-Lean and Mathlib's sources seeded from the flake (no clone),
   # Mathlib's prebuilt files from its cache, every theorem checked, and the C regenerated through Trust-Lean's
   # proved printer must equal server/src/morton2d_gen.{h,c} byte for byte.
   lean:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -241,6 +310,7 @@ jobs:
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.
   braid:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:

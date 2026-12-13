@@ -48,6 +48,6 @@ cd "$HERE"
 # shellcheck disable=SC2086
 # GARRISON_FLAGS come first: the server takes a flag's first occurrence, so they override the defaults after them.
 # shellcheck disable=SC2086
-build/garrison-server ${GARRISON_FLAGS:-} --port "$PORT" --terrain terrain.txt --data data --cluster "$CF" --t0 "$T0" --frames-wait 0 --fdb-budget-ms 20 &
+build/garrison-server ${GARRISON_FLAGS:-} --port "$PORT" --terrain terrain.txt --data data --cluster "$CF" --t0 "$T0" --frames-wait 0 --fdb-budget-ms 20 --history-vis 3 &
 SRV_PID=$!
 wait "$SRV_PID"

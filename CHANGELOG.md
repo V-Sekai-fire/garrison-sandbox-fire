@@ -60,6 +60,37 @@ Players:
   in an empty network namespace from here (no netfilter); the loopback
   receive stays and is subtracted from BPF when reported.
 
+### Round 4, level 3 (2026-12-13): node-level visibility on Morton AABBs; written before the run
+
+The gap is user space: about 9 µs a player tick against the leader's about
+1.6 (its in-process delivery, 32.03 CPU-ms a tick at 20,000). Three local
+trims (history surveys, phase visibility, the split scan; the split scan
+proved equal to the full scan on 16.9M views) each moved the per-pair work
+rather than removing it. The cells and halos are the AABBs of Morton runs.
+
+- **P5 node visibility** (operator's choice; after Hell Casino's survey turns
+  and shared history): a viewer surveys every 4th tick by its id and on
+  arrival, sending rows for everyone visible; between surveys, rows for those
+  within 50. Membership is computed, never stored a pair: within 150 at the
+  last survey (5 ticks of positions and ids), the band list (150 to 155 then)
+  or the near-enter list. A survey walks the MortonTree and classifies a node
+  by its AABB with the speed cap (a pair closes at most 10 units a tick):
+  inside 150 now and then (the AABB grown by 5 a tick, no player born since)
+  is copied as one row run; outside 155 now and 150 then is skipped; the rest
+  is tested a player. `tools/sim/node_vis.cpp` (the server's MortonTree,
+  every pair and tick against a model client's rules and event stream): 0
+  violations at 600 players (seed 7) and 1,200 (seed 23); planted lanes
+  caught (no speed margin: 1.74M late enters; no born check: 1.27M). At
+  1,200: 324 per-player tests and 438 bulk rows a viewer tick against main's
+  1,180-candidate scan plus two passes over a 1,000-player visible set.
+  Kept when it passes the gate and CPU a player tick falls beyond the spread.
+- Result (desk, empty network namespace, 8,000 holds alternating with main
+  2174926): node 13.70 and 13.11 µs a player tick, main 16.17 and 15.61; mean
+  13.41 against 15.89, −15.6%, beyond the spread. Both pass (node p99 26 and
+  25 ms, main 28 and 27). Official conformance check: CONFORMANT, near 0 of
+  138,879 and far 0 of 622,766 missed, 0 of 40,473 records beyond 155, 0
+  wrong. Kept: `run.sh` runs `--history-vis 3`.
+
 ### Round 4, level 2 (2026-12-13): the serial path to zero, FDB tuned; D8 in an empty network namespace
 
 Operator: reduce the serial portion to zero; FDB may be tuned. Utilization

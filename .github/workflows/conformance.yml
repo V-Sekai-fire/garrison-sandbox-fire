@@ -219,7 +219,7 @@ jobs:
           name: v-sekai-fire
       - name: Build server/lean and compare the generated C
         run: |
-          nix develop "path:$PWD" -c bash -c '
+          nix develop "path:$PWD#lean" -c bash -c '
             set -e
             cd server/lean
             lean-seed-packages .

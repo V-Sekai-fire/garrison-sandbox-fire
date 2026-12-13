@@ -124,37 +124,41 @@
         '';
         dontStrip = true;
       };
-      # The Lean packages server/lean needs (Trust-Lean's Mathlib and Mathlib's own dependencies), at the revisions
-      # V-Sekai-fire/trust-lean's lake-manifest.json pins, as Nix fetches: downloaded once into the store (and the
-      # cache), each a git checkout at its revision (Lake checks HEAD against the manifest), so `lean-seed-packages`
-      # copies them into .lake/packages and Lake clones nothing. The prebuilt oleans stay in Mathlib's own cache
-      # (~/.cache/mathlib), shared by every checkout; at about 5 GB they are not put in the store.
-      leanPkg = name: url: rev: hash: pkgs.fetchgit { inherit url rev hash; leaveDotGit = true; name = "lean-pkg-${name}"; };
-      leanPackages = {
-        TrustLean = leanPkg "TrustLean" "https://github.com/V-Sekai-fire/trust-lean" "39a6c2672d2b32ad3acce34b3126ab6593d3cc93" "sha256-OVscSC9d1e3zJrn0Yo6DzeNI6fkIT4PG+4vtjj9Hapk=";
-        mathlib = leanPkg "mathlib" "https://github.com/leanprover-community/mathlib4" "d13f23b723b8a846827a245b89c10fc7d3f11612" "sha256-UqnjCYuKRU0PRlrK79PTqzMWNgkGQQaWAILFGMdwqko=";
-        plausible = leanPkg "plausible" "https://github.com/leanprover-community/plausible" "118aa17ee84656b8bd727fef7c458ee8c833385c" "sha256-n/B8mI0FT3RImWD9PoQgJgKSFegYAnbU4x3wXhTud+8=";
-        LeanSearchClient = leanPkg "LeanSearchClient" "https://github.com/leanprover-community/LeanSearchClient" "ddf04cf3949fa556442341e87d47f9f6e6074707" "sha256-GDkYpd3FrFNtjHeXmRm+AMEfhOglL2vikyqzv0CBCTo=";
-        importGraph = leanPkg "importGraph" "https://github.com/leanprover-community/import-graph" "e928b72544873815af278d38681b31c0293588e3" "sha256-bIAN8/xFYvmWwFGdmm/WQkxl5C4w8asjUdO6QE9c49s=";
-        proofwidgets = leanPkg "proofwidgets" "https://github.com/leanprover-community/ProofWidgets4" "106ff4fafc74ef4ac99d81dbf3ab399118f497a5" "sha256-KA33X3/JbJYmKp2hPk/jaBZLsmHdd/2e/Xudw00AVa4=";
-        aesop = leanPkg "aesop" "https://github.com/leanprover-community/aesop" "355695d523e41d0554926416cba2a2b3544fbbc9" "sha256-EzPh5qHnwfK0kku3hzYd8BDXzjtBlFZEPKS3WxQ4/pc=";
-        Qq = leanPkg "Qq" "https://github.com/leanprover-community/quote4" "6a489d9af5d0c47e5b259e2e8bcdfc1811b5a259" "sha256-3tOBxx2xQb9CNm2zFjUvuIY07VcTaCn1lrRtW8yGt9g=";
-        batteries = leanPkg "batteries" "https://github.com/leanprover-community/batteries" "f2effa3d803fda822b1f97b806c47cf2adfbcbc2" "sha256-91UzKjwzK26+JS2uda/ghIvqFE3TBj1A1SFdgwKEe2o=";
-        Cli = leanPkg "Cli" "https://github.com/leanprover/lean4-cli" "e92c9f15fdfacc8536f31cfb3b7ad26c3c8cd204" "sha256-rQo8Gnw8epGL2OtSIseryvFSfwrKimIVe4PA7tvpKhg=";
-      };
-      # lean-seed-packages [dir]: copy every package above into dir/.lake/packages (default: .), skipping any present.
+      # The Lean packages server/lean needs (Trust-Lean, its Mathlib and Mathlib's dependencies), at the revisions
+      # V-Sekai-fire/trust-lean's lake-manifest.json pins. `lean-seed-packages [dir]` puts each into
+      # dir/.lake/packages as a shallow git checkout of exactly that commit (one commit, no history; Lake checks HEAD
+      # against the manifest), so Lake clones nothing. fetchgit with leaveDotGit is not reproducible (CI and the desk
+      # got different hashes), so the checkouts are fetched here instead of in the store. Mathlib's prebuilt files
+      # stay in its shared cache (~/.cache/mathlib).
+      leanPackages = [
+        [ "TrustLean" "https://github.com/V-Sekai-fire/trust-lean" "39a6c2672d2b32ad3acce34b3126ab6593d3cc93" ]
+        [ "mathlib" "https://github.com/leanprover-community/mathlib4" "d13f23b723b8a846827a245b89c10fc7d3f11612" ]
+        [ "plausible" "https://github.com/leanprover-community/plausible" "118aa17ee84656b8bd727fef7c458ee8c833385c" ]
+        [ "LeanSearchClient" "https://github.com/leanprover-community/LeanSearchClient" "ddf04cf3949fa556442341e87d47f9f6e6074707" ]
+        [ "importGraph" "https://github.com/leanprover-community/import-graph" "e928b72544873815af278d38681b31c0293588e3" ]
+        [ "proofwidgets" "https://github.com/leanprover-community/ProofWidgets4" "106ff4fafc74ef4ac99d81dbf3ab399118f497a5" ]
+        [ "aesop" "https://github.com/leanprover-community/aesop" "355695d523e41d0554926416cba2a2b3544fbbc9" ]
+        [ "Qq" "https://github.com/leanprover-community/quote4" "6a489d9af5d0c47e5b259e2e8bcdfc1811b5a259" ]
+        [ "batteries" "https://github.com/leanprover-community/batteries" "f2effa3d803fda822b1f97b806c47cf2adfbcbc2" ]
+        [ "Cli" "https://github.com/leanprover/lean4-cli" "e92c9f15fdfacc8536f31cfb3b7ad26c3c8cd204" ]
+      ];
       leanSeed = pkgs.writeShellScriptBin "lean-seed-packages" ''
         set -eu
         d="''${1:-.}/.lake/packages"
         mkdir -p "$d"
-        ${pkgs.lib.concatStrings (pkgs.lib.mapAttrsToList (n: p: ''
-          if [ ! -e "$d/${n}" ]; then
-            cp -r --no-preserve=mode ${p} "$d/${n}"
-            git -C "$d/${n}" config core.fileMode false # the store's read-only modes are not changes
-            git -C "$d/${n}" reset -q # fetchgit's .git has no index: rebuild it from HEAD (the files match it)
-            echo "seeded ${n}"
-          fi
-        '') leanPackages)}
+        seed() { # name url rev: a shallow checkout of exactly rev, unless one is there
+          if [ -d "$d/$1/.git" ] && [ "$(git -C "$d/$1" rev-parse HEAD 2>/dev/null)" = "$3" ]; then return; fi
+          rm -rf "$d/$1"
+          git init -q "$d/$1"
+          git -C "$d/$1" remote add origin "$2"
+          git -C "$d/$1" fetch -q --depth 1 origin "$3"
+          git -C "$d/$1" checkout -q FETCH_HEAD
+          echo "seeded $1 at ''${3:0:12}"
+        }
+        ${pkgs.lib.concatMapStrings (e: ''
+          seed ${builtins.elemAt e 0} ${builtins.elemAt e 1} ${builtins.elemAt e 2} &
+        '') leanPackages}
+        wait
       '';
       # Godot 4.8 (official 4.8-stable, 2026-12-10) for the web client; nixpkgs
       # carries 4.7. The Linux editor, pinned by Godot's published SHA-512; it
@@ -214,15 +218,22 @@
       };
     in
     {
-      packages.${system} = { inherit foundationdb godot godotWebTemplate godotVrm godetteVrm vsrel flowrv lean leanSeed; vsrel-guest = vsrelGuest; } // pkgs.lib.mapAttrs' (n: p: pkgs.lib.nameValuePair "lean-pkg-${n}" p) leanPackages;
+      packages.${system} = { inherit foundationdb godot godotWebTemplate godotVrm godetteVrm vsrel flowrv lean leanSeed; vsrel-guest = vsrelGuest; };
       # install.sh realises this shell once as root and writes its environment
       # for build.sh and run.sh: g++ (the stdenv's), FoundationDB 8.0.1's client
       # library and headers, fdbserver/fdbcli for run.sh's own cluster, and vsrel
       # (vsrel_to_json, vkrc, vkr_native; VSREL_GUEST names the RV64gc guest ELF,
       # which vkr_flowrv runs on FlowRV).
-      devShells.${system}.default = pkgs.mkShell {
+      # The Lean tools for server/lean (CI's lean job, the desk), kept out of the default shell, which install.sh
+      # realises on the scoring box: the box needs no Lean.
+      devShells.${system} = {
+      lean = pkgs.mkShell {
+        name = "garrison-lean";
+        packages = [ lean leanSeed pkgs.git pkgs.curl ];
+      };
+      default = pkgs.mkShell {
         name = "garrison-devshell";
-        packages = [ foundationdb godot vsrel flowrv lean leanSeed pkgs.git pkgs.curl ];
+        packages = [ foundationdb godot vsrel flowrv ];
         VSREL_GUEST = "${vsrelGuest}/lib/vkr_guest.elf";
         SLANG_INCLUDE = "${slangInclude}/include";
         GODOT_WEB_TEMPLATE = godotWebTemplate;
@@ -231,6 +242,7 @@
         shellHook = ''
           echo "g++ $(g++ -dumpfullversion) | $(fdbserver --version | head -1)"
         '';
+      };
       };
     };
 }

@@ -28,7 +28,7 @@ program ran out (`!memory` after 38 s) and each viewer radius is its own run.
   it). Post-hoc; the planted lane still fails it by 3x.
 
 | Ceiling | Players |
-|---|---|
+| --- | --- |
 | 12.5 Gbps, one box (load 1) | 22,900 |
 | same at load 0.5 (M/M/1/4 blocking about 3%) | 16,200 |
 | 100 KB a player a second (any number of boxes) | 33,700 |

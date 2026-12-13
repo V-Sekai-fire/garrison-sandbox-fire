@@ -6,5 +6,6 @@
 #include <stdint.h>
 
 uint32_t scan_run(uint32_t vx, uint32_t vy, uint32_t a, uint32_t b, uint32_t *restrict qx, uint32_t *restrict qy, uint32_t *restrict due, uint32_t *restrict out, uint32_t n);
+uint32_t scan_run2(uint32_t vx, uint32_t vy, uint32_t a, uint32_t b, uint32_t *restrict qx, uint32_t *restrict qy, uint32_t *restrict due, uint32_t *restrict out, uint32_t n, uint32_t *restrict tmp);
 
 #endif

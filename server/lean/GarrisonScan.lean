@@ -138,6 +138,50 @@ def scanRun : MicroCFunc where
       .assign "i" (bin .add (v "i") (k 1))]),
     .return_ (some (v "m"))]
 
+/-- The same scan in two passes, for SIMD: the first pass is straight-line per candidate (only assignments and
+if-assignments, which a C compiler turns into vector blends) and writes one word a candidate to `tmp`, all ones when
+the player is not read; the second pass compacts them into `out`. Every candidate's word is stored at `out[m]` and
+`m` advances only for a kept one, so `out` needs room for `n + (b - a)` words, and `tmp` for `b - a`. A kept word is
+never all ones while `b < 2^30` (the index sits below bit 30). -/
+def scanRun2 : MicroCFunc where
+  name := "scan_run2"
+  ret := .u32
+  params := [("vx", .u32), ("vy", .u32), ("a", .u32), ("b", .u32), ("qx", .ptrU32), ("qy", .ptrU32),
+    ("due", .ptrU32), ("out", .ptrU32), ("n", .u32), ("tmp", .ptrU32)]
+  locals := [("i", .u32), ("j", .u32), ("m", .u32), ("px", .u32), ("py", .u32), ("dx", .u32), ("dy", .u32),
+    ("d2", .u32), ("f", .u32), ("w", .u32), ("len", .u32)]
+  body := seqs [
+    .assign "i" (v "a"),
+    .while_ (bin .ltOp (v "i") (v "b")) (seqs [
+      .load "px" (v "qx") (v "i"),
+      .load "py" (v "qy") (v "i"),
+      absInto "dx" "vx" "px",
+      absInto "dy" "vy" "py",
+      .assign "d2" (bin .add (bin .mul (v "dx") (v "dx")) (bin .mul (v "dy") (v "dy"))),
+      .load "f" (v "due") (v "i"),
+      .assign "w" (k 0xFFFFFFFF),
+      .ite (bin .land (bin .land (le (v "dx") (k 9920)) (le (v "dy") (k 9920)))
+          (bin .land (le (v "d2") (k 98406400)) (bin .lor (le (v "d2") (k 10252804)) (bin .eqOp (v "f") (k 1)))))
+        (.assign "w" (v "i")) .skip,
+      .ite (le (v "d2") (k 10252804)) (.assign "w" (bin .bor (v "w") (k 0x80000000))) .skip,
+      .ite (le (v "d2") (k 92179201)) (.assign "w" (bin .bor (v "w") (k 0x40000000))) .skip,
+      .store (v "tmp") (bin .sub (v "i") (v "a")) (v "w"),
+      .assign "i" (bin .add (v "i") (k 1))]),
+    .assign "m" (v "n"),
+    .assign "j" (k 0),
+    .assign "len" (bin .sub (v "b") (v "a")),
+    .while_ (bin .ltOp (v "j") (v "len")) (seqs [
+      .load "w" (v "tmp") (v "j"),
+      .store (v "out") (v "m") (v "w"),
+      .ite (.unaryOp .lnot (bin .eqOp (v "w") (k 0xFFFFFFFF))) (.assign "m" (bin .add (v "m") (k 1))) .skip,
+      .assign "j" (bin .add (v "j") (k 1))]),
+    .return_ (some (v "m"))]
+
+theorem scanRun2_wf : WFFunc scanRun2 := by decide
+
+theorem scanRun2_roundtrip : parseMicroCFunc (microCFuncToString scanRun2) = some scanRun2 :=
+  master_func_roundtrip scanRun2 scanRun2_wf
+
 theorem scanRun_wf : WFFunc scanRun := by decide
 
 theorem scanRun_roundtrip : parseMicroCFunc (microCFuncToString scanRun) = some scanRun :=

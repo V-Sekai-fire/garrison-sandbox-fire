@@ -1,4 +1,4 @@
-/* scan_run (server/src/scan_run_gen.c, generated from server/lean/GarrisonScan.lean) against the words Lean
+/* scan_run and scan_run2 (server/src/scan_run_gen.c, generated from server/lean/GarrisonScan.lean) against the words Lean
    expects on seeded runs (server/lean/ScanVectors.lean: Trust-Lean's evaluator of the C equals scanSpec on each).
    scan_run_test <vectors> [plant]: plant flips the expected near bit of the first near word, so the run must fail.
    cc -std=c11 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/scan/scan_run_test.c \
@@ -20,7 +20,7 @@ int main(int argc, char **argv) {
 	FILE *f = fopen(argv[1], "r");
 	if (!f) return 2;
 	int plant = argc > 2, planted = 0;
-	unsigned runs = 0, bad = 0, words = 0;
+	unsigned runs = 0, bad = 0, bad2 = 0, words = 0;
 	uint32_t vx, vy, a, b, n0;
 	size_t len, ns;
 	while (fscanf(f, "%" SCNu32 " %" SCNu32 " %" SCNu32 " %" SCNu32 " %" SCNu32 " %zu", &vx, &vy, &a, &b, &n0, &len) == 6) {
@@ -35,8 +35,15 @@ int main(int argc, char **argv) {
 		int ok = m == n0 + ns;
 		for (size_t i = 0; ok && i < ns; i++) ok = out[n0 + i] == want[i];
 		bad += !ok, runs++, words += (unsigned)ns;
-		free(qx), free(qy), free(due), free(want), free(out);
+		// scan_run2 stores a word for every candidate (out needs n0 + (b - a)) through tmp (b - a)
+		uint32_t *out2 = calloc(n0 + (b - a) + 1, sizeof *out2), *tmp = calloc((b - a) + 1, sizeof *tmp);
+		uint32_t m2 = scan_run2(vx, vy, a, b, qx, qy, due, out2, n0, tmp);
+		int ok2 = m2 == n0 + ns;
+		for (size_t i = 0; ok2 && i < ns; i++) ok2 = out2[n0 + i] == want[i];
+		bad2 += !ok2;
+		free(qx), free(qy), free(due), free(want), free(out), free(out2), free(tmp);
 	}
-	printf("scan_run: %u runs, %u words, %u differ from Lean%s\n", runs, words, bad, plant ? " (planted)" : "");
-	return plant ? !(bad > 0) : bad != 0;
+	printf("scan_run: %u runs, %u words, %u differ from Lean; scan_run2: %u differ%s\n", runs, words, bad, bad2,
+	       plant ? " (planted)" : "");
+	return plant ? !(bad > 0 && bad2 > 0) : (bad != 0 || bad2 != 0);
 }

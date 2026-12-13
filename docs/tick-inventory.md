@@ -65,6 +65,35 @@ in batches of 32 a socket, 16 sockets, far records every 4th tick, a Morton
 tree with whole-node runs, `memcpy` runs of records, a pinned fdbserver and tick
 thread a core. At 6,000 players a player-tick is about 860 B: one datagram.
 
+## The leaders (read 2026-12-13, read-only)
+
+Hell Casino (HC, 22,000; Nelua + C, with a measured research log), DOORBUSTER
+(DB, 20,000; Rust) and Ghost Town (GT, 18,000; Valk). HC measured 6.38 µs a
+delivered player-tick at 20,000 players, kernel send included; we spend about
+11.9 µs of our own CPU a player-tick at 5,048 (where a player sees fewer
+others). HC's ceiling is the wire: 16.67 Gbit/s and 1.78 M datagrams a second
+at 21,500, with ENA allowance exceedances; its `sendmmsg` costs 93-110 CPU-ms a
+tick whatever the build. So reaching the leaders is a CPU win of 2x or more,
+and past them the wire binds, not CPU.
+
+| Technique | HC | DB | GT | Us |
+| --- | --- | --- | --- | --- |
+| Records encoded once a tick, in spatial order, spans copied into the packet | yes | yes | yes | yes (Morton `srec_`), but through `view.unrel` then `Packer` (#2) |
+| Per-cell occupied bounds: whole cells in or out without per-player tests | yes | yes | interior row spans | Morton node boxes |
+| SIMD circle masks at edge cells | SSE/AVX2, 32 wide | AVX-512, 32 wide | no | no (#10) |
+| Enter/leave from bit diffs, now against 4 ticks ago | yes | 4-tick bounds | stamps on full ticks | history lookups, `was_within` (#8) |
+| Far ring staggered per viewer, near ticks stateless | yes | yes | yes | staggered; near ticks keep state |
+| Threads block, no spin | condvar | 200 spins, then park | barrier | spin and `sched_yield` (#12) |
+| Separate sender threads, recycled per-port blocks | yes (`DEPTH` 4) | yes (12 blocks) | no | no (#13) |
+| Packing straight into the send buffer, no allocation | yes (arena) | yes (`TxBlock`) | yes | no (#2, #3) |
+| `sendmmsg` batch | 64 | 128 | 64 | 32 (#5) |
+| `UDP_SEGMENT` once on the socket | no | yes | no | cmsg a message |
+| Non-final segments padded to one stride | yes | yes | yes | yes (`DGRAM_MAX`) |
+| Receive: batched, paced | main thread, 64 | 2 threads, 512, sleep 2 ms | 2 threads, 512, sleep 4 ms | `poll_until` on the tick thread |
+| Pinning | no (by choice) | off | no | fdbserver and tick thread a core |
+| Connected sockets, io_uring, zerocopy | no | no | no | no |
+| Rejected by measurement | tiles 36-38 ms, neighbourhood reuse 34.44 ms, reader thread slower, `-O3 -flto` worse | - | - | - |
+
 ## The inventory
 
 Estimated gain is on our share of the tick; legality is against the rules
@@ -74,19 +103,19 @@ a sysctl).
 
 | # | Way | Where it cuts | Est. gain | Legal | Cost |
 | --: | ----- | --------------- | ----------- | ------- | ------ |
-| 1 | Shared per-cell STATE blocks: build each cell's records once a tick, each viewer copies the cells it sees | view walk + emit (~19%) | 3-5x on view work | yes | large |
+| 1 | ~~Shared per-cell STATE blocks~~ (Hell Casino measured tile grouping slower: 36-38 ms against 34.25). Instead, **direct row gather** (all three leaders): per-cell occupied bounds, 32-wide SIMD circle masks at edge cells, enter/leave from bit diffs of the mask now against 4 ticks ago, spans copied into the packet | AOI walk + emit (35.9% of ours) | 3-4x on view work (HC: 44.38 → 19.29 ms) | yes | large |
 | 2 | Write records straight into the datagram buffer (no `view.unrel` then `Packer` copy) | emit + send_tick | 1.3x on those | yes | medium |
 | 3 | No heap allocation per reliable frame (`RelOut` `Buf` copies, `make_shared` broadcast chunks): one arena a tick | send_tick | 1.5x on it | yes | medium |
 | 4 | Connected socket a player (`SO_REUSEPORT` + `connect`): the route and address are cached, no `msg_name` | kernel send (`ip_route_output` 3.8%, lookups) | 5-15% of send | yes | medium |
-| 5 | Larger `sendmmsg` batches (32 → 256 or 1,024) | syscall entry | small | yes | small |
+| 5 | Larger `sendmmsg` batches (32 → 64 HC, 128 DB), `UDP_SEGMENT` set once on the socket (DB) | syscall entry | small (HC: calls halved, CPU under 1%) | yes | small |
 | 6 | `io_uring` sends (`IORING_OP_SENDMSG`, SQPOLL): sends leave the tick threads; no UDP batch like `sendmmsg` (web) | tick wall time; CPU moves to a kernel thread | wall 1.5x, CPU same or worse | yes | large |
 | 7 | `SO_NO_CHECK` (no UDP checksum on IPv4) | `ip_make_skb` csum | small (ENA offloads) | yes | small |
 | 8 | `was_within`: a per-viewer bitset or sorted span instead of the history lookup | 4.4% | 2-4x on it | yes | small |
 | 9 | Emit in walk order (the tree is Morton order): no `sends_k` sort | sort ~1% | small | yes | small |
 | 10 | AVX-512 distance tests in the leaf loops (c6in has AVX-512) | view walk | 1.5-2x on leaves | yes | medium |
 | 11 | Far ring by temporal coherence: re-test only players near the 150 edge | view walk on due ticks | 2x on far work | yes | medium |
-| 12 | `TickPool`: wait on a futex, not spin and `sched_yield` | ~3% | small | yes | small |
-| 13 | Pipeline: send tick t while building t+1 | tick wall time | wall 1.3-1.6x | yes | medium |
+| 12 | `TickPool`: block (condvar or spin-then-park), not spin and `sched_yield` (all three leaders) | pool 13.4% of ours | 4x on it | yes | small |
+| 13 | Sender threads: workers pack into recycled per-port blocks, sender threads `sendmmsg` them while packing goes on (HC, DB) | tick wall time; the kernel send leaves the critical path | wall 1.3-1.6x | yes | medium |
 | ~~14~~ | ~~Fewer bytes a record where the format allows (fixed by the harness; far rows already every 4th tick)~~ | ~~copy, NIC~~ | ~~small~~ | ~~yes~~ | ~~small~~ |
 | 15 | `setup.sh` sysctls: busy poll, buffer caps (not `*_default`: on CI it reaches the bots) | kernel | small | yes (sysctl only) | small |
 | ~~16~~ | ~~qdisc `noqueue`, XPS/RPS by `tc` or sysfs~~ | ~~qdisc lock (`_raw_spin_unlock_irqrestore` 4.6%)~~ | ~~5-10% of send~~ | ~~unclear: not sysctl~~ | ~~small~~ |
@@ -106,7 +135,7 @@ brackets:
 | # | Way | Bucket (now) | After | Saves |
 | --: | ----- | -------------- | ------: | ------: |
 | 12 | futex wait, no spin | pool 13.4% | 3% | 10.4 (8-12) |
-| 1 | shared per-cell blocks | AOI walk 23.7% | 6% | 17.7 (14-19) |
+| 1 | direct row gather (leaders) | AOI walk 23.7% | 7% | 16.7 (12-18) |
 | 2, 9 | write into the datagram, emit in walk order | emit 12.2% | 6% | 6.2 (4-8) |
 | 3 | no allocation per reliable frame | send_tick 9.7% | 5% | 4.7 (3-6) |
 | 4, 5, 7 | connected sockets, bigger batches, no UDP checksum | kernel send 24.6% | 21% | 3.6 (2-6) |
@@ -150,17 +179,21 @@ Sources: [E2SAR UDP GSO issue](https://github.com/JeffersonLab/E2SAR/issues/202)
 
 ## Order
 
-Largest share and clearly legal first, one change a step, each judged by
-`profile_hold.sh` before and after on the same CPU set:
+A leader's technique goes first (the owner's rule: if a leader has done it,
+it gets more priority), largest share first, one change a step, each judged
+by `profile_hold.sh` before and after on the same CPU set:
 
-0. **#19 first**: one ramp with `ethtool -S` on a c6in, to know whether the
-   ceiling is packets or CPU.
-1. **#1 shared per-cell blocks**, with #2 and #9 (the emit rewrite they share).
-2. **#3** allocation-free reliable frames.
-3. **#4** connected sockets, then #5.
-4. **#8, #10, #11** in the view walk.
-5. **#12, #13** threading.
+1. **#12** block, not spin (all three leaders): 13.4% of ours, small change.
+2. **#2 and #3** pack straight into a recycled send block, no allocation (all
+   three): emit and packing, 21.9% of ours.
+3. **#1** direct row gather with occupied bounds, bit-diff enter/leave and
+   SIMD edge masks (HC, DB): the AOI walk, 23.7% of ours.
+4. **#13** sender threads (HC, DB), with **#5** batches of 64-128 and
+   `UDP_SEGMENT` on the socket (DB).
+5. Then what no leader has done: **#4** connected sockets, **#7**, **#11**.
+6. **#19** on a c6in (needs the owner's approval): whether the ceiling is
+   packets or CPU.
 
-5x needs #1 to deliver its 3-5x on view work and #2 to #4 to roughly halve our
-send path; the rest are smaller. #16 and #20 are struck out: `setup.sh` may
-set sysctls only.
+Leaders' work alone (#12, #2, #3, #1, #13, #5) is about 1.7x of our CPU and
+moves the kernel send off the tick's critical path; the 5x needs the wall time
+of the tick, not only its CPU.

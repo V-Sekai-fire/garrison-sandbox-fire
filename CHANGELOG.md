@@ -7,6 +7,15 @@ written here before the run; each level has a planted lane that must fail, so
 a pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## setup.sh: the leaders' socket and NIC sysctls (2026-12-13)
+
+Level: do bigger socket buffer caps and NIC budgets raise the players held?
+`tune-linux.sh` caps socket buffers at 16 MB while the server asks for 32 MB;
+`setup.sh` raises the caps to 128 MB and the NIC budget as DOORBUSTER and
+Ghost Town do (sysctl only, as the rules allow). The ramp job now runs
+`setup.sh` on the runner, whose default cap is about 208 KB. Success, written
+before the run: the ramp beats par (6,000, the last winner).
+
 ## Colocated: an fdbserver and a game-server sidecar on each real core (2026-12-13)
 
 Level: does giving FoundationDB one process a real core, pinned, beside a

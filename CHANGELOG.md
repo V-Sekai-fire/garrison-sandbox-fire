@@ -10,10 +10,15 @@ a pass means the check can tell. A level with variance runs 8 seeds; regret is
 ## Capacity model (2026-12-13): the ceilings, in vsrel
 
 Level: how many players the rules let one box hold. `tools/capacity/check.sh`
-runs the model in vsrel (`.#vsrel`, hidama 9183e66), one program a piece:
-a KHR `while` keeps about 262 heap words an iteration (1,000 iterations
-262,233 words, 64,000 16.8M; 256,000 `!memory`), so the whole model in one
-program ran out (`!memory` after 38 s) and each viewer radius is its own run.
+runs the model in vsrel (`.#vsrel`) as one program, `tools/capacity/model.part`.
+On hidama 9183e66 a KHR `while` kept about 262 heap words an iteration, so
+the model first ran one program a piece (12 s). Hidama #46 (depth-first
+search with heap compaction) and #47 (a switch's guard chain read whole)
+fixed the leak: the whole model now runs in 20,527 heap words in 0.5 s, with
+the same output as the pieces. On #46 alone `check.sh` still reports
+`!memory`, so the gate catches the leak. The pin is hidama 7b35d9a (#47
+merged). `tools/aoi/check.sh` still fails 7 of its 3d checks with `!memory` on
+both #46 and #47: a separate leak, not from this change.
 
 - Chasers (40% of players) aim uniformly over 1.5 hotspot radii (300 units,
   `crates/bot/src/shard.rs`). A chaser sees 3,854 records a second there; edge

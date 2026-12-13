@@ -17,7 +17,7 @@ viewer.
 | radius 300, leaves of 8 | 46.7% | 0 | 30.7 ms | 36.4 ms (0.84x) |
 | radius 600, leaves of 8 | 29.1% | 0 | 21.4 ms | 25.6 ms (0.84x) |
 | radius 300, leaves of 32 | 16.7% | 0 | 25.3 ms | 25.9 ms (0.97x) |
-| planted: 150 to 155 entered | 49.7% | 2,418 (caught) | | |
+| planted: 150 to 155 entered | 49.7% | 2,418 (caught) | - | - |
 
 Result: exact, and slower. `scan_run2` is vectorized at a few cycles a player,
 and a decided run still writes one word a player, so the box test and its

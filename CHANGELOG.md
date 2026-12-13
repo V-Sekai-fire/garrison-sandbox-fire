@@ -7,6 +7,17 @@ written here before the run; each level has a planted lane that must fail, so
 a pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Colocated: an fdbserver and a game-server sidecar on each real core (2026-12-13)
+
+Level: does giving FoundationDB one process a real core, pinned, beside a
+pinned tick thread on its sibling, raise the players held? `run.sh` groups
+the CPUs it may use by `thread_siblings_list`, starts one fdbserver a core
+(one cluster) on one hyperthread, and pins the server to the others.
+Success, written before the run: the gate still passes 8 of 8 seeds, and
+the ramp (now on every server pull request, 2,000 to 40,000 by 2,000, so it
+shows the most it holds) passes par: the last winning entry's ramp on this
+runner, 6,000 (`PAR`). Each kept step raises par to its own score.
+
 ## Capacity model (2026-12-13): the ceilings, in vsrel
 
 Level: how many players the rules let one box hold. `tools/capacity/check.sh`

@@ -5,6 +5,7 @@
 #define restrict __restrict
 extern "C" {
 #include "scan_run_gen.h"
+#include "phase_gen.h"
 }
 #undef restrict
 #include <algorithm>
@@ -17,6 +18,8 @@ extern "C" {
 constexpr uint32_t TICK_HZ = 20;
 constexpr float AOI = 150.0f, AOI_KEEP = 155.0f, NEAR = 50.0f, CELL = 25.0f;
 constexpr uint32_t FAR_EVERY = 4;
+// phase mode's circles in fixed point, as server/lean/GarrisonPhase.lean (AR, NR) and GarrisonScan (AOI2, NEAR2)
+constexpr uint32_t AR_Q = 9601, AOI2_Q = 92179201, NR_Q = 3202, NEAR2_Q = 10252804;
 constexpr size_t GRID = 400, STOCK_GRID = 100, DENSITY = 32, LEAVE_UDP_IDS = 300, BOBBERS_MAX = 200;
 constexpr double STOCK_CELL = 100.0;
 constexpr uint32_t NONE = UINT32_MAX;
@@ -989,9 +992,14 @@ void World::snapshot() {
 	for (size_t i = 0; i < n; i++) h.id[i] = alive_[i] ? ids_[i] : 0;
 	h.items = items_, h.gid = gid_, h.px = px_, h.py = py_, h.tree = tree_;
 	if (history_vis_ == 2) {
-		h.ditems.clear(), h.dgid.clear(), h.dk.clear(), h.dpx.clear(), h.dpy.clear();
+		h.ditems.clear(), h.dgid.clear(), h.dk.clear(), h.dpx.clear(), h.dpy.clear(), h.dqx.clear(), h.dqy.clear();
 		for (size_t j = 0; j < items_.size(); j++)
-			if (due_[j]) h.ditems.push_back(items_[j]), h.dgid.push_back(gid_[j]), h.dk.push_back((uint32_t)j), h.dpx.push_back(px_[j]), h.dpy.push_back(py_[j]);
+			if (due_[j]) {
+				h.ditems.push_back(items_[j]), h.dgid.push_back(gid_[j]), h.dk.push_back((uint32_t)j);
+				h.dpx.push_back(px_[j]), h.dpy.push_back(py_[j]), h.dqx.push_back(qx_[j]), h.dqy.push_back(qy_[j]);
+			}
+		h.qx.resize(n), h.qy.resize(n);
+		for (size_t i = 0; i < n; i++) h.qx[i] = quantize(xs_[i]), h.qy[i] = quantize(ys_[i]);
 		h.dtree.build((uint32_t)h.ditems.size(), [&](uint32_t j) { return (uint32_t)(keys_[h.dk[j]] >> 32); }, h.dpx.data(), h.dpy.data());
 	}
 }
@@ -1001,9 +1009,8 @@ void World::snapshot() {
 bool World::member_at(uint32_t td, uint32_t v, uint32_t vid, uint32_t q, uint32_t id) const {
 	if (tick - td >= HIST) return false;
 	const Snap &h = hist_[td % HIST];
-	if (h.tick != td || q >= h.id.size() || v >= h.id.size() || h.id[q] != id || h.id[v] != vid) return false;
-	float dx = h.x[q] - h.x[v], dy = h.y[q] - h.y[v];
-	return dx * dx + dy * dy <= AOI * AOI;
+	if (h.tick != td || q >= h.id.size() || v >= h.id.size()) return false;
+	return ::member_at(const_cast<uint32_t *>(h.qx.data()), const_cast<uint32_t *>(h.qy.data()), const_cast<uint32_t *>(h.id.data()), v, vid, q, id) != 0;
 }
 
 // Whether player q (id) was visible at survey s: within 150 then (its position from the history), or on the band.
@@ -1254,66 +1261,82 @@ void World::build_view_phase(size_t v, Scratch &sc) {
 	const float vx = xs_[v], vy = ys_[v];
 	const uint32_t qvx = quantize(vx), qvy = quantize(vy);
 	auto inE = [&](uint32_t q, uint32_t id) { return std::binary_search(E.begin(), E.end(), std::make_pair(q, id)); };
+	// stamps, as build_view's but over the due quarter: `was` for the members found 4 ticks ago, `kept` for those
+	// still within 150 now
+	auto &stamp = sc.stamp;
+	if (stamp.size() < alive_.size()) stamp.resize(alive_.size(), 0);
+	sc.gen += 2;
+	if (sc.gen < 2) std::fill(stamp.begin(), stamp.end(), 0), sc.gen = 2;
+	const uint64_t was = (uint64_t)sc.gen << 32, kept = (uint64_t)(sc.gen + 1) << 32;
+	// the members 4 ticks ago whose due tick is now: within 150 then (the due pass then decided exactly this)
 	const uint32_t t4 = tick - FAR_EVERY;
-	// due now: visible when within 150
-	const Snap &h0 = hist_[tick % HIST];
-	h0.dtree.query(vx - AOI, vy - AOI, vx + AOI, vy + AOI, [&](uint32_t a, uint32_t b) {
-		for (uint32_t j = a; j < b; j++) {
-			uint32_t q = h0.ditems[j];
-			if (q == v) continue;
-			float dx = h0.dpx[j] - vx, dy = h0.dpy[j] - vy;
-			if (dx * dx + dy * dy > AOI * AOI) continue;
-			uint32_t id = h0.dgid[j];
-			if (plant_split_ && split_pair(vid, id)) continue;
-			if (!member_at(t4, (uint32_t)v, vid, q, id) && !inE(q, id)) enters_.push_back(q);
-			sends_.push_back(q), sends_k.push_back(h0.dk[j]);
-		}
-	});
-	// due now and visible before (within 150 at the previous due tick): leave when not within 150 now
-	auto still = [&](uint32_t q, uint32_t id) {
-		if (q >= alive_.size() || !alive_[q] || ids_[q] != id) return false;
-		float dx = xs_[q] - vx, dy = ys_[q] - vy;
-		return dx * dx + dy * dy <= AOI * AOI;
-	};
 	const Snap &h4 = hist_[t4 % HIST];
+	auto &ow = sc.ow;
+	uint32_t no = 0;
 	if (h4.tick == t4 && v < h4.id.size() && h4.id[v] == vid) {
-		float ox = h4.x[v], oy = h4.y[v];
+		const float ox = h4.x[v], oy = h4.y[v];
+		const uint32_t qox = h4.qx[v], qoy = h4.qy[v];
+		if (ow.size() < h4.ditems.size()) ow.resize(h4.ditems.size()), sc.ot.resize(h4.ditems.size());
 		h4.dtree.query(ox - AOI, oy - AOI, ox + AOI, oy + AOI, [&](uint32_t a, uint32_t b) {
-			for (uint32_t j = a; j < b; j++) {
-				uint32_t q = h4.ditems[j];
-				if (q == v) continue;
-				float dx = h4.dpx[j] - ox, dy = h4.dpy[j] - oy;
-				if (dx * dx + dy * dy > AOI * AOI) continue;
-				uint32_t id = h4.dgid[j];
-				if (plant_split_ && split_pair(vid, id)) continue;
-				if (!still(q, id)) sc.leaves.push_back(id);
-			}
+			no = circle_run(qox, qoy, a, b, const_cast<uint32_t *>(h4.dqx.data()), const_cast<uint32_t *>(h4.dqy.data()), AR_Q, AOI2_Q, ow.data(), no, sc.ot.data());
 		});
+		for (uint32_t i = 0; i < no; i++) {
+			uint32_t j = ow[i], q = h4.ditems[j];
+			if (q == v || (plant_split_ && split_pair(vid, h4.dgid[j]))) { ow[i] = UINT32_MAX; continue; }
+			stamp[q] = was | h4.dgid[j];
+		}
+	}
+	// due now: visible when within 150; an enter unless a member 4 ticks ago or a near enter since
+	const Snap &h0 = hist_[tick % HIST];
+	auto &cw = sc.cw;
+	if (cw.size() < h0.ditems.size()) cw.resize(h0.ditems.size()), sc.ct.resize(h0.ditems.size());
+	uint32_t nc = 0;
+	h0.dtree.query(vx - AOI, vy - AOI, vx + AOI, vy + AOI, [&](uint32_t a, uint32_t b) {
+		nc = circle_run(qvx, qvy, a, b, const_cast<uint32_t *>(h0.dqx.data()), const_cast<uint32_t *>(h0.dqy.data()), AR_Q, AOI2_Q, cw.data(), nc, sc.ct.data());
+	});
+	for (uint32_t i = 0; i < nc; i++) {
+		uint32_t j = cw[i], q = h0.ditems[j], id = h0.dgid[j];
+		if (q == v || (plant_split_ && split_pair(vid, id))) continue;
+		if (stamp[q] != (was | id) && !inE(q, id)) enters_.push_back(q);
+		stamp[q] = kept | id;
+		sends_.push_back(q), sends_k.push_back(h0.dk[j]);
+	}
+	// leaves: the members 4 ticks ago not within 150 now
+	for (uint32_t i = 0; i < no; i++) {
+		if (ow[i] == UINT32_MAX) continue;
+		uint32_t j = ow[i];
+		if (stamp[h4.ditems[j]] != (kept | h4.dgid[j])) sc.leaves.push_back(h4.dgid[j]);
 	}
 	// near enters whose due tick is now: visible before by the enter; leave when not within 150 now (unless the
-	// history pass above already left them), then the list forgets them
+	// pass above already left them as members 4 ticks ago), then the list forgets them
 	size_t w = 0;
 	for (auto &e : E) {
 		if ((tick + e.second) % FAR_EVERY != 0) { E[w++] = e; continue; }
-		if (!still(e.first, e.second) && !member_at(t4, (uint32_t)v, vid, e.first, e.second)) sc.leaves.push_back(e.second);
+		bool now = e.first < stamp.size() && stamp[e.first] == (kept | e.second);
+		if (!now && !member_at(t4, (uint32_t)v, vid, e.first, e.second)) sc.leaves.push_back(e.second);
 	}
 	E.resize(w);
-	// near, not due: rows for members, enters for the rest
+	// near, not due: rows for members (within 150 at their last due tick, or a near enter), enters for the rest
+	auto &words = sc.words;
+	if (words.size() < items_.size()) words.resize(items_.size()), sc.scan_tmp.resize(items_.size());
+	uint32_t nn = 0;
 	tree_.query(vx - NEAR, vy - NEAR, vx + NEAR, vy + NEAR, [&](uint32_t a, uint32_t b) {
-		for (uint32_t k = a; k < b; k++) {
-			if (due_[k]) continue;
-			uint32_t q = items_[k];
-			if (q == v || !near_q(qvx, qvy, qx_[k], qy_[k])) continue;
-			uint32_t id = gid_[k];
-			if (plant_split_ && split_pair(vid, id)) continue;
-			uint32_t td = tick - (tick + id) % FAR_EVERY;
-			if (!member_at(td, (uint32_t)v, vid, q, id) && !inE(q, id)) {
-				E.insert(std::lower_bound(E.begin(), E.end(), std::make_pair(q, id)), {q, id});
-				enters_.push_back(q);
-			}
-			sends_.push_back(q), sends_k.push_back(k);
-		}
+		nn = circle_run(qvx, qvy, a, b, qx_.data(), qy_.data(), NR_Q, NEAR2_Q, words.data(), nn, sc.scan_tmp.data());
 	});
+	for (uint32_t i = 0; i < nn; i++) {
+		uint32_t k = words[i];
+		if (due_[k]) continue;
+		uint32_t q = items_[k];
+		if (q == v) continue;
+		uint32_t id = gid_[k];
+		if (plant_split_ && split_pair(vid, id)) continue;
+		uint32_t td = tick - (tick + id) % FAR_EVERY;
+		if (!member_at(td, (uint32_t)v, vid, q, id) && !inE(q, id)) {
+			E.insert(std::lower_bound(E.begin(), E.end(), std::make_pair(q, id)), {q, id});
+			enters_.push_back(q);
+		}
+		sends_.push_back(q), sends_k.push_back(k);
+	}
 	emit_view(v, sc);
 }
 

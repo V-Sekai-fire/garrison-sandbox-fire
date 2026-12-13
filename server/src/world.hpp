@@ -100,6 +100,7 @@ class World : public NetHandler {
 		// phase mode: this tick's due players (due_), in Morton order, with their global Morton index and a tree
 		std::vector<uint32_t> ditems, dgid, dk;
 		std::vector<float> dpx, dpy;
+		std::vector<uint32_t> qx, qy, dqx, dqy; // fixed point (1/64 unit), by slot and for the due subset
 		MortonTree dtree;
 	};
 	std::vector<std::vector<std::pair<uint32_t, uint32_t>>> penters_; // phase mode: near enters since their due tick
@@ -160,6 +161,7 @@ class World : public NetHandler {
 		std::vector<uint32_t> words; // scan_run's output for one viewer
 		std::vector<uint32_t> scan_tmp; // scan_run2's per-candidate words for one run
 		std::vector<uint32_t> leaves;               // history mode: ids that leave this tick
+		std::vector<uint32_t> cw, ct, ow, ot;        // phase mode: circle_run words and scratch (now, 4 ticks ago)
 		std::vector<std::pair<uint32_t, uint32_t>> band; // history mode: this survey's members beyond 150
 		Tx tx;
 		uint64_t bytes = 0;

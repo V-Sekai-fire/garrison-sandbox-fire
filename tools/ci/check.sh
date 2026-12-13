@@ -36,9 +36,9 @@ fi
 if [ "$MODE" = check ]; then
 	bot/tide-bot --port 7000 --seed "$SEED" --bot-seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" \
 		--mode check --count 200 --secs 120 >out/bot.log 2>&1 || rc=$?
-elif [ "$MODE" = probe ]; then # up to PROBE_N at the ramp's pace (1,000 a minute), then 60 s judged
+elif [ "$MODE" = probe ]; then # up to PROBE_N, 1,000 every PROBE_STEP_SECS (30: base and candidate fit CI's 10 minutes), then 60 s judged
 	bot/tide-bot --port 7000 --seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" --mode hold \
-		--count "$PROBE_N" --secs 60 --start 1000 --step 1000 --step-secs 60 >out/bot.log 2>&1 || rc=$?
+		--count "$PROBE_N" --secs 60 --start 1000 --step 1000 --step-secs "${PROBE_STEP_SECS:-30}" >out/bot.log 2>&1 || rc=$?
 else
 	# shellcheck disable=SC2086
 	bot/tide-bot --port 7000 --seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" \

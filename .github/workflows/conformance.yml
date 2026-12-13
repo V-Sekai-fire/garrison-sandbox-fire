@@ -50,6 +50,7 @@ env:
 jobs:
   tide-bot:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
@@ -68,6 +69,7 @@ jobs:
     # a manual run is a probe or a ramp; the gates run on pull requests and main
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -122,7 +124,7 @@ jobs:
     needs: tide-bot
     if: github.event_name == 'workflow_dispatch' && inputs.probe != '0'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -178,7 +180,11 @@ jobs:
     needs: tide-bot
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [control, gold, fuzz, planted, release, split]
     steps:
       - uses: actions/checkout@v5
         with:
@@ -189,18 +195,21 @@ jobs:
           path: bot
       - name: Clean Ubuntu 24.04 box, install.sh, build.sh
         run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
-      - name: The fault lanes
+      - name: The fault lane
+        env:
+          LANES: ${{ matrix.lane }}
         run: chmod +x bot/tide-bot && bash entry/tools/lanes/lanes.sh entry bot/tide-bot
       - if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: lanes
+          name: lanes-${{ matrix.lane }}
           path: out/lanes/
 
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.
   braid:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: DeterminateSystems/nix-installer-action@v23

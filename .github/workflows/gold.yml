@@ -2,8 +2,8 @@ name: Gold
 
 # The gold check (tools/gold) on every merge to main and by hand: the 200-player
 # run captured, every pair on every tick checked with vsrel; planted hides 1 in
-# 2,000 pairs and must fail. Each mode takes about 25 minutes, so pull requests
-# do not run it.
+# 2,000 pairs and must fail. Every job fits CI's 10-minute limit: the capture,
+# then 8 shards of the pieces a mode, then the verdict over the shards.
 on:
   push:
     branches: [main]
@@ -22,6 +22,7 @@ env:
 jobs:
   tide-bot:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
         with:
@@ -35,12 +36,12 @@ jobs:
           name: tide-bot
           path: target/release/tide-bot
 
-  # The gold check (tools/gold): the 200-player run captured, every pair on
-  # every tick checked with vsrel. planted hides 1 in 2,000 pairs and must fail.
-  gold:
+  # The capture: the 200-player run in the clean box, recorded with tcpdump and
+  # cut into pieces. planted hides 1 in 2,000 pairs.
+  capture:
     needs: tide-bot
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -53,18 +54,70 @@ jobs:
         with:
           name: tide-bot
           path: bot
+      - name: Clean Ubuntu 24.04 box, install.sh, build.sh
+        run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
+      - name: The captured run, cut into pieces
+        run: bash entry/tools/gold/ci.sh capture "$GITHUB_WORKSPACE/entry" 1 ${{ matrix.mode }}
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gold-capture-${{ matrix.mode }}
+          path: out/gold/
+
+  # Every pair on every tick checked with vsrel (the flake's), an eighth of the
+  # pieces a job.
+  shard:
+    needs: capture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [clean, planted]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v5
       - uses: DeterminateSystems/nix-installer-action@v23
       - uses: cachix/cachix-action@v18
         with:
           name: v-sekai-fire
       - name: vsrel (the flake's)
-        run: nix build --out-link "$RUNNER_TEMP/vsrel" "path:$GITHUB_WORKSPACE/entry#vsrel"
-      - name: Clean Ubuntu 24.04 box, install.sh, build.sh
-        run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
-      - name: The captured run and the gold check
-        run: bash entry/tools/gold/ci.sh "$GITHUB_WORKSPACE/entry" "$RUNNER_TEMP/vsrel/bin" 1 ${{ matrix.mode }}
+        run: nix build --out-link "$RUNNER_TEMP/vsrel" "path:$PWD#vsrel"
+      - uses: actions/download-artifact@v7
+        with:
+          name: gold-capture-${{ matrix.mode }}
+          path: capture
+      - name: The shard's pieces
+        run: bash tools/gold/ci.sh shard "$RUNNER_TEMP/vsrel/bin" capture/pieces ${{ matrix.shard }} 8
       - if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: gold-${{ matrix.mode }}
-          path: out/
+          name: gold-verdict-${{ matrix.mode }}-${{ matrix.shard }}
+          path: out/gold/
+
+  # The verdict over the shards: clean must have no violation and no incomplete
+  # piece; planted must have violations.
+  verdict:
+    needs: shard
+    if: always() && needs.shard.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [clean, planted]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: gold-verdict-${{ matrix.mode }}-*
+          merge-multiple: true
+          path: verdicts
+      - uses: actions/download-artifact@v7
+        with:
+          name: gold-capture-${{ matrix.mode }}
+          path: capture
+      - name: The verdict
+        run: |
+          cp capture/official-rc verdicts/
+          bash tools/gold/ci.sh verdict ${{ matrix.mode }} verdicts | tee -a "$GITHUB_STEP_SUMMARY"

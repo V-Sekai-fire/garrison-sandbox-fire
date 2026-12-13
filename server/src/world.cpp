@@ -708,6 +708,9 @@ void World::encode_and_grid() {
 		}
 	});
 	tree_.build((uint32_t)m, [&](uint32_t j) { return (uint32_t)(keys_[j] >> 32); }, px_.data(), py_.data());
+	chatters_.clear(); // this tick's chatters: build_view reads chat from them, not from the phased scan
+	for (size_t j = 0; j < m; j++)
+		if (fl_[j] & FL_CHAT) chatters_.push_back(items_[j]);
 	pool_.parallel_for(MCELLS + 1, [&](size_t lo, size_t hi, int) {
 		size_t j = (size_t)(std::lower_bound(keys_.begin(), keys_.end(), (uint64_t)lo << 32) - keys_.begin());
 		for (size_t c = lo; c < hi; c++) {
@@ -986,10 +989,15 @@ void World::build_view(size_t v, Scratch &sc) {
 	float vx = xs_[v], vy = ys_[v];
 	// The candidates: the runs of Morton-sorted players the radix tree's AABB query returns for the viewer's box
 	// (morton_tree.hpp, the port of contract-spatial-oracle's pbvh query), filtered here by exact distance.
+	// The outer ring is phased (tools/aoi step 3): a candidate beyond NEAR is taken only when due, before its
+	// stamp is touched; a visible one not taken is carried (kept, not sent) below, as entering and leaving may
+	// take up to FAR_EVERY ticks (docs/CORE.md). Chat comes from this tick's chatters, due or not.
 	tree_.query(vx - AOI_KEEP, vy - AOI_KEEP, vx + AOI_KEEP, vy + AOI_KEEP, [&](uint32_t a, uint32_t b) {
 		for (size_t k = a; k < b; k++) {
 			float ddx = px_[k] - vx, ddy = py_[k] - vy, d2 = ddx * ddx + ddy * ddy;
 			if (d2 > AOI_KEEP * AOI_KEEP) continue;
+			uint8_t f = fl_[k];
+			if (d2 > NEAR * NEAR && !(f & FL_DUE)) continue; // the ring, not due: carried if visible
 			uint32_t q = items_[k];
 			if (q == v) continue;
 			uint32_t id = gid_[k];
@@ -998,12 +1006,16 @@ void World::build_view(size_t v, Scratch &sc) {
 			if (!seen && d2 > AOI * AOI) continue;
 			stamp_[q] = kept | id;
 			view.vis_new.push_back({q, id});
-			uint8_t f = fl_[k];
 			if (!seen) enters_.push_back(q), sends_.push_back(q);
 			else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
-			if ((f & FL_CHAT) && d2 <= AOI * AOI) chat_from_.push_back(q);
 		}
 	});
+	for (uint32_t q : chatters_) { // chat from every chatter within AOI, due or not
+		if (q == v) continue;
+		if (plant_split_ && split_pair(ids_[v], ids_[q])) continue;
+		float ddx = xs_[q] - vx, ddy = ys_[q] - vy;
+		if (ddx * ddx + ddy * ddy <= AOI * AOI) chat_from_.push_back(q);
+	}
 	if (chat_idx_[v] != NONE) chat_from_.push_back((uint32_t)v);
 	Buf &out = view.out;
 	for (uint32_t q : enters_) {
@@ -1032,6 +1044,10 @@ void World::build_view(size_t v, Scratch &sc) {
 	size_t leaves_at = SIZE_MAX, nleave = 0;
 	for (auto [idx, id] : view.vis) {
 		if (stamp_[idx] == (kept | id)) continue;
+		if (alive_[idx] && ids_[idx] == id && (tick + id) % FAR_EVERY != 0) { // not due, so maybe not taken: carried
+			view.vis_new.push_back({idx, id});
+			continue;
+		}
 		if (leaves_at == SIZE_MAX || nleave == LEAVE_UDP_IDS) {
 			if (leaves_at != SIZE_MAX) patch_count(out, leaves_at, (uint16_t)nleave), end(out, leaves_at);
 			leaves_at = begin(out, op::S_LEAVE);

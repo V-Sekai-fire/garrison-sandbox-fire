@@ -150,7 +150,7 @@ class World : public NetHandler {
 	std::unordered_map<uint32_t, size_t> conn_slot_;
 	std::unordered_map<uint32_t, std::pair<Session *, uint32_t>> pending_;
 	// grid
-	std::vector<uint32_t> start_, items_, gid_;
+	std::vector<uint32_t> start_, items_, gid_, chatters_;
 	MortonTree tree_; // over the Morton-sorted players, rebuilt each tick (encode_and_grid)
 	std::vector<uint64_t> keys_;
 	std::vector<float> px_, py_;

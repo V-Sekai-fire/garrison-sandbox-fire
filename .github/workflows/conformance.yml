@@ -229,7 +229,14 @@ jobs:
             lake env lean --run Export.lean "$RUNNER_TEMP/gen"
             cmp "$RUNNER_TEMP/gen/morton2d_gen.h" ../src/morton2d_gen.h
             cmp "$RUNNER_TEMP/gen/morton2d_gen.c" ../src/morton2d_gen.c
-            echo "generated C matches"'
+            cmp "$RUNNER_TEMP/gen/scan_run_gen.h" ../src/scan_run_gen.h
+            cmp "$RUNNER_TEMP/gen/scan_run_gen.c" ../src/scan_run_gen.c
+            echo "generated C matches"
+            lake env lean --run ScanVectors.lean "$RUNNER_TEMP/scan_vectors.txt"
+            cd ../..
+            cc -std=c11 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/scan/scan_run_test.c server/src/scan_run_gen.c -o "$RUNNER_TEMP/scan_run_test"
+            "$RUNNER_TEMP/scan_run_test" "$RUNNER_TEMP/scan_vectors.txt"
+            "$RUNNER_TEMP/scan_run_test" "$RUNNER_TEMP/scan_vectors.txt" plant'
 
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.

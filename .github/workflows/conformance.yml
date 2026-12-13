@@ -10,13 +10,26 @@
 # players, 120 s) on round 2's 8 crowd classes (gate); the lanes check seed 1 for 65 s.
 # The ramp runs on such a pull request too, up to 40,000 to see the most it holds, and passes at par: the last winning
 # entry's ramp on this runner (6,000; the server and the bots share one 4-vCPU runner). The Lean build and the braid run only when
-# their files change. By hand: the probe.
+# their files change. A pull request that changes none of these (docs only) runs only `changes`; a push to
+# main runs only when they change. By hand: the probe.
 name: Conformance and ramp
 
 on:
   pull_request:
   push:
     branches: [main]
+    paths:
+      - "server/**"
+      - "run.sh"
+      - "build.sh"
+      - "install.sh"
+      - "setup.sh"
+      - "flake.nix"
+      - "flake.lock"
+      - ".github/workflows/conformance.yml"
+      - "tools/ci/**"
+      - "tools/lanes/**"
+      - "tools/gold/**"
   workflow_dispatch:
     inputs:
       gold:
@@ -71,6 +84,9 @@ env:
 
 jobs:
   tide-bot:
+    needs: changes
+    # a docs-only pull request runs nothing here but `changes`
+    if: always() && (github.event_name != 'pull_request' || needs.changes.outputs.server == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -317,7 +333,7 @@ jobs:
           d=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "lean=$(grep -qE '^(server/lean/|server/src/(morton2d|scan_run)_gen\.|tools/scan/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "braid=$(grep -qE '^(tools/braid/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
-          echo "server=$(grep -qE '^(server/|run\.sh$|build\.sh$|install\.sh$|setup\.sh$|flake\.(nix|lock)$|\.github/workflows/conformance\.yml$|tools/ci/(box|check)\.sh$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
+          echo "server=$(grep -qE '^(server/|run\.sh$|build\.sh$|install\.sh$|setup\.sh$|flake\.(nix|lock)$|\.github/workflows/conformance\.yml$|tools/(ci|lanes|gold)/)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
 
   # The official conformance check (200 players, 120 s) on round 2's 8 crowd classes, on pull requests that change
   # the server or how it is built and run; the lanes above run seed 1 only, 65 s.

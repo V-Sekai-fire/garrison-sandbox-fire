@@ -7,6 +7,17 @@ written here before the run; each level has a planted lane that must fail, so
 a pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Tick inventory: the steps pre-registered as levels (2026-12-13)
+
+Level: each step of `docs/tick-inventory.md`, written as a frontier level
+before any run in `docs/tick-frontier.md`: fixed attributes (the desk over a
+wire, 5,048 players, CPUs 0-3,8-11), 8 seeds of distinct crowd situations
+(`tools/frontier/seeds.cpp`), a null lane (must tie 8 of 8), a planted lane
+(`--plant-slow`, must be found 8 of 8), the paired-standard-error winner rule
+on ns a record delivered, and the expected value from the fixed point. Nothing
+has run: every regret is 0 and nothing is kept. Level 1 (a profile over the
+wire with a records counter) runs first.
+
 ## build.sh: vector instructions as FoundationDB chooses them (2026-12-13)
 
 Level: does building for AVX2 keep conformance and leave room for SIMD masks?

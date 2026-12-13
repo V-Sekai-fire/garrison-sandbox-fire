@@ -109,11 +109,105 @@ server CPUs); the official box does not, so desk numbers read pessimistic.
 | | Garrison (desk) | Leader (official) |
 | --- | --- | --- |
 | Capacity | 9,000 passes; 9,500 passes or fails between runs | 22,000 |
-| CPU a player tick | 13.4 µs at 8,000 (node visibility, #76) | 6.4 to 7.3 µs |
-| User-space part | about 7 to 8 µs | about 1.6 µs |
+| CPU a player tick | 13.1 µs at 8,000 on the desk (node visibility, #76), about 10 µs without the desk-only loopback receive | 6.4 to 7.3 µs |
+| User-space part | 6.9 µs | about 1.6 µs |
 | Jitter at our capacity | p95 19 to 23, p99 25 to 29 ms | 17 / 23 ms at 22,000 |
 | FoundationDB | 0.23 ms of the tick; every row committed | none |
 | Official score | none (submission later, by decision) | 22,000 |
+
+## The entries we studied
+
+Every entry is MIT (a challenge rule), so we reuse their approaches with
+credit. Downloaded from each upstream pull request's head (2026-12-13):
+
+| Entry | Language, lines | Techniques found in the code |
+| --- | --- | --- |
+| Hell Casino (#3) | Nelua and C, 7,228 | `sendmmsg` + GSO, `recvmmsg`, pinning, AVX, x86-64-v3 dispatch, survey turns, 5-tick history |
+| Starfall Arena (#4) | Rust, 4,314 | `sendmmsg` + GSO, `recvmmsg`, epoll |
+| Starfall (#5) | Rust, 2,857 | the same, pinning |
+| Ghost Town (#6) | Valk | 16-port parallel fan-out, staggered near and far updates over shared read-only snapshots |
+| Snow Man's Land (#7) | Rust, 9,799 | `sendmmsg` + GSO, pinning |
+| DOORBUSTER (#8) | Rust, 9,707 | `target-cpu=native` + fat LTO; parallel dirty-cell counting-sort grid; `prev4_aabb` cell culling; 1-in-4 survey with a per-socket balanced phase; bit-identical SIMD; rows copied as contiguous spans into a single-lock GSO transmit pipeline |
+| ABYSS (#9) | C, 3,878 | 2 receive threads into SPSC rings, 1 tick thread, 8 fan-out workers; skips stamping when the set is provably unchanged; AVX-512 compress-store filter; counting-sort grid, 16-bit slots; GSO bundles of at most 42 datagrams; one `sendmmsg` of up to 1,024 a port a tick; arenas, no steady-state allocation |
+| Million-Pound Fish (#11) | Rust, 44,505 | hot and cold data split, contiguous coordinates for SIMD, busy polling, pinning, shared interior STATE blocks |
+| Xenofauna (#12) | Go, 7,543 | `sendmmsg`, `recvmmsg` |
+
+## The capacity model
+
+**Network bound.** The rules' records cost `2,080 × K × (K − 1)` bit/s for
+`K` players within 50 units of each other. At the standard crowd the leader
+counted 67.9 KB a player a second of required IPv4 traffic at 22,500 players
+(12.221 Gbit/s), and a player's share grows in proportion to `N` (the crowd
+is a fixed fraction of everyone). So the server's traffic is
+`N² × 67.9 KB / 22,500` a second, and the NIC's 12.5 Gbit/s baseline gives
+
+`N_net = √(1.5625 GB/s × 22,500 / 67.9 KB) ≈ 22,750 players.`
+
+The leader's official holds agree: 22,000 passed, 23,000 failed (burst
+credits carry it a little past the baseline). Our 8,000 hold sent 29.2 KB a
+player a second against a floor of about 24.1 KB (1.2×), so our network
+bound is about `22,750 / √1.2 ≈ 20,800`. This bound holds for every entry on
+this box; only a less dense crowd moves it, and the core fixes the crowd.
+
+**CPU bound.** 8 vCPU × 50 ms is 400 vCPU-ms a tick. Dense ticks cost about
+1.6 times the mean, so the usable mean is about 240 vCPU-ms. A player's cost
+is `c(N) = a + b·N`: a fixed part and a part that grows with the visible
+crowd. The capacity is the `N` where `N·c(N) = 240 ms`.
+
+| | `c` at the measured point | Capacity, half of `c` growing with `N` |
+| --- | --- | --- |
+| Leader | 6.38 µs at 20,000 | about 30,000 (so the network binds first, at 22,750) |
+| Garrison, clean-box estimate | about 10 µs at 8,000 | about 16,000 |
+| **Target** | **5.5 µs at 8,000** | **22,750: the network bound** |
+
+So parity with the leader means about 5.5 µs a player tick at 8,000 on a
+clean box, 1.8 times less than now. Beyond it only bytes matter.
+
+**Memory and FoundationDB.** 16 GB holds a 192-byte hot record for a million
+players; not a bound. FoundationDB commits every row: at 22,750 players,
+455,000 rows a second in 320 block transactions a second (16 blocks, 20
+ticks), about 18 MB a second; today 0.23 ms of a 50 ms tick. Not a bound.
+
+## What each approach can save, at most
+
+Amdahl bounds on our measured split (node visibility, 8,000 players, 13.1 µs
+on the desk; 3.15 µs of it is the bots' loopback receive, which the official
+box does not charge to us):
+
+| Cost now (µs a player tick) | Approach (source) | Most it can save |
+| --- | --- | --- |
+| Packing datagrams 1.65 + emitting frames 1.45 | rows written once straight into the GSO buffer (Ghost Town, DOORBUSTER, Hell Casino) | about 2.6 µs (the leader's whole user space is 1.6) |
+| Pool waits 1.37 | ports claimed from a counter, senders overlapping builders (Hell Casino, ABYSS) | 1.37 µs |
+| Node visibility 1.58 | skip stamping when the set is provably unchanged (ABYSS), balanced survey phase a socket (DOORBUSTER) | about 1.1 µs |
+| Kernel transmit 2.72 | one `sendmmsg` a port a tick, GSO bundles of 42 (ABYSS) | about 0.5 µs (our simulation found batch size worth under 1%) |
+| Cache misses across user space | a compact hot record (Hell Casino, Million-Pound Fish) | about 1 µs (estimate) |
+| Vectorizable kernels 0.3 | the scoring CPU's instruction set (everyone) | about 0.3 µs plus a few percent compiler-wide |
+| FoundationDB client 0.35 | completion callbacks instead of waits | 0.35 µs |
+
+The bounds add to about 7 µs against the 4.5 µs needed (10 to 5.5); parity
+needs about two thirds of them. The first two rows alone give 4 µs.
+
+## Many servers (a future season; the current rules allow one machine)
+
+FoundationDB is already the coherent store, so several game servers can
+share one world with crash-fault (non-Byzantine) tolerance:
+
+- Each server owns a set of Morton ranges (AABBs), recorded in FoundationDB
+  with a lease and a version. A handoff or a takeover after a missed lease is
+  one transaction; FoundationDB's coordinators (Paxos) and strictly
+  serializable transactions make every server agree on the owner. No
+  server's word is trusted beyond its lease: the model is crash faults, not
+  lies (no Byzantine agreement needed among our own machines).
+- A server sends only to its own clients; it reads the rows of players near
+  its clients from the owners' committed blocks (a few MB a second: at
+  100,000 players the hotspot crowd is about 40,000 rows of 13 bytes, 20
+  times a second, about 10 MB/s a server).
+- The network bound becomes `(N / S) × N × 67.9 KB / 22,500 ≤ 1.5625 GB/s`
+  a server, so `N ≈ 22,750 × √S`: 45,500 on 4 servers, 91,000 on 16. The
+  square root is the crowd: every player's bytes still grow with `N`.
+- FoundationDB at 91,000 players: 1.8M rows a second, about 73 MB a second,
+  in `S × 320` transactions a second; a small FoundationDB cluster, not one
+  process.
 
 ## Frontier learning policy (from round 5)
 
@@ -167,18 +261,20 @@ spawns out thins crowds and can raise your score"), extension opcodes, and
 lighter games ("a server that sends minimal data outside the core can score
 higher").
 
-## Round 5 players, toward parity, in order
+## Round 5 players, toward parity, in order of their bound
 
-1. Node visibility, near ticks: skip a near-tick node that no player entered
-   or left since the survey; grow bulk runs from leaves to their parents.
-2. Frames written once: rows go straight into the GSO datagram buffer, no
-   `view.out` then `Packer` copy (Ghost Town).
-3. The scoring CPU's instruction set: `-march=x86-64-v3` for the kernels with
-   a runtime fallback (Hell Casino).
-4. A compact hot record per player (Hell Casino's 2,376 to 192 bytes).
-5. Senders overlap building: transmit blocks a port and sender threads.
-6. Spawn spread (game design, allowed by CORE.md): fewer visible pairs, fewer
-   bytes; judged in the fun round as much as the score.
+Registered before any of them runs (the order follows the bounds above):
+
+1. Frames written once: rows go straight into the GSO datagram buffer, no
+   `view.out` then `Packer` copy (Ghost Town, DOORBUSTER). Bound 2.6 µs.
+2. No pool waits: ports claimed from a counter and senders overlapping the
+   builders (Hell Casino, ABYSS). Bound 1.37 µs.
+3. Node visibility without stamps where the set is provably unchanged
+   (ABYSS), a survey phase balanced a socket (DOORBUSTER). Bound 1.1 µs.
+4. A compact hot record (Hell Casino, Million-Pound Fish). About 1 µs.
+5. The scoring CPU's instruction set, `-march=native` in `build.sh` (all of
+   them; ready on `frontier/march-native`). About 0.3 µs and more.
+6. One `sendmmsg` a port a tick, GSO bundles of 42 (ABYSS). About 0.5 µs.
 
 ## Viability
 

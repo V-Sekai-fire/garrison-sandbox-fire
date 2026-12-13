@@ -158,6 +158,9 @@ class World : public NetHandler {
 		uint64_t bytes = 0;
 	};
 	std::vector<Scratch> scratch_;
+	std::vector<uint64_t> sort_seq_;   // encode_and_grid: the radix sort's other buffer
+	std::vector<uint32_t> radix_cnt_;  // encode_and_grid: per-slice bucket counts, then offsets
+	void radix_sort_morton(std::vector<uint64_t> &k, std::vector<uint64_t> &tmp);
 	void build_view_history(size_t v, Scratch &sc);
 	TerrainMap map_;
 	SplitMix64 rng_;

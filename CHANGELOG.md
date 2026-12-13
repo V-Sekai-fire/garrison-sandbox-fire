@@ -44,9 +44,21 @@ Players:
   16.62 (−1.7%, inside the 5% spread): not kept. The survey ticks touch two
   circles with a history lookup a candidate, which takes most of what the
   near-only ticks save; `build_view` fell from 31.9% to 27.6% of the CPU.
-  The send path is 56% of the CPU (about 9.3 µs a player tick), at 38.5 KB a
-  player a second against the leader's 64.5 KB at 22,000: per byte, about 3
-  to 4 times the leader's, so the send path is the next level.
+  The send path is 56% of the CPU (about 9.3 µs a player tick) on the desk.
+- **Correction (2026-12-13, measured before any send change):** the send
+  path is not the gap. Of main's 16.62 µs at 8,000, BPF puts 2.98 µs in the
+  bots' sockets receiving on loopback (the receive runs on the sender's CPU)
+  and 2.08 µs in Fedora's netfilter and SELinux: neither exists on the
+  official box. Transmit itself is 2.26 µs and our packing 1.71 µs.
+  `tools/sim/send_gso.c` agrees: our shape (a GSO message of two 1,400-byte
+  segments a viewer, 8,000 viewers, 8 threads) costs 2.67 µs a viewer tick
+  with a reader process draining the ports, in an empty network namespace;
+  batches of 64 change nothing, one message a segment doubles it. On a clean
+  box main is about 11.6 µs against the leader's about 7: `build_view` is
+  5.3 µs (the scan 1.26, the per-pair stamp set and diff about 1.5) against
+  the leader's about 0.9 for visibility, so visibility is the gap. D8 runs
+  in an empty network namespace from here (no netfilter); the loopback
+  receive stays and is subtracted from BPF when reported.
 
 ## Round 3 (2026-12-12): the tick's serial path, FDB kept; written before the run
 

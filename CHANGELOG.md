@@ -63,6 +63,13 @@ and too-early USE messages.
 
 Players, one change each, in order, each kept only when frontier success rises:
 
+- **P0fix** a late tick drains every socket once before `poll_until` returns
+  (PR 66), the cause of seed 19 and of the late USE answers. Registered after
+  the finding, before its run. `tools/sim/late_rx.c` first: the returning loop
+  times out every session once ticks run just over 50 ms (buffers 400 and
+  16,000), and on 30 late ticks of 100 ages input to p99 640 ms; the draining
+  loop times out none, p99 input age at most 60 ms. The probe confirms on
+  L5b; its s also re-bases the players after it.
 - **P1** `--fdb-budget-ms 1` in `run.sh` (20 on main). Found 8 of 8 lower
   tick p99 on seeds 1 to 8 (PR 64); those seeds repeat one problem, so it
   runs again on L5b.

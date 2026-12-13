@@ -61,6 +61,13 @@ player is judged on the old main. The level is recalibrated on main after
 P0fix (8b162ed), whose drain is the cause of those flips; P1b ran on the old
 main and moved nothing (s 6 to 6, mean d 0.0 ms), so it is dropped there.
 
+On main after P0fix, L5b is mastered: the base passed 23 of 24 seeds over
+three runs (null 49081226630: 8 to 7; P1 49081007558: 8 to 8, mean d −4.9
+ms; P2 49081016429: 7 to 8). Two single-seed spikes remain, tick p99 255 ms
+(seed 19, null candidate) and 994 ms (seed 3, P2 base), on code that passes
+those seeds in the other runs. By the level search the round moves to L5c
+(5,000 players, same seeds), where null, P1 and P2 run again.
+
 A finding on the real artifact (its own lane, not in any rate): on main, seed
 19 (class 7, the crowd interior) fails on both sides of the null run: about
 2,600 of 4,000 players connected, dropped connections above 140%, tick p99

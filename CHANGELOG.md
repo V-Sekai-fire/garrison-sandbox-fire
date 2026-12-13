@@ -47,6 +47,20 @@ Planted lanes (calibration; the level counts only when both hold):
 - **slow:** `--plant-slow 1500` (about 5 ms a tick of serial work at 4,000);
   s must fall, or, where the base already fails, d must be above 0.
 
+Calibration, run before any player's result was read (runs 49079004683 and
+49079013197): the slow lane was found (s 6 to 4; d above 0 on all 8 seeds).
+The null lane was not: s rose 5 to 6 with the same code, seed 3 (class 1)
+flipping on "USE answered late 152 of 33,852", the intermittent late USE of
+fact 1198. One attribute changes: a player is kept when its s is at least 2
+above the base's (the null rose 1, the slow lane fell 2). One null run sets
+that margin, so a second null run checks it before a player is kept.
+
+A finding on the real artifact (its own lane, not in any rate): on main, seed
+19 (class 7, the crowd interior) fails on both sides of the null run: about
+2,600 of 4,000 players connected, dropped connections above 140%, tick p99
+about 345 ms, and the server accepted illegal LAYER (25 to 34), locked LAYER
+and too-early USE messages.
+
 Players, one change each, in order, each kept only when frontier success rises:
 
 - **P1** `--fdb-budget-ms 1` in `run.sh` (20 on main). Found 8 of 8 lower

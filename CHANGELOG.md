@@ -44,6 +44,11 @@ Players, one change each, in order, each kept only when the verdict is better:
 - **P1** `--fdb-budget-ms 1` in `run.sh` (20 on main). Found 8 of 8 lower
   tick p99 on seeds 1 to 8 (PR 64); those seeds repeat one problem, so it
   runs again on L5b.
+- **P1b** `--commit-timeout-ms 10` (40 on main): a commit lives a quarter as
+  long before it is abandoned and the next tick's commit writes the block
+  whole. Added before it ran (operator: reduce the FDB timeout). Its risk is
+  durability lag, which the audit lane in the gate bounds; PR 27's 5 s bound
+  failed, the 40 ms one passed (fact 1146), and nothing below 40 is measured.
 - **P2** the fanout copies runs of 13-byte wire rows from one Morton-ordered
   array, filled in the same pass that sorts the players, in place of one copy
   a record by player index; the frames carry the same bytes in the same order.

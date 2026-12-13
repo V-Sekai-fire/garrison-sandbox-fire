@@ -1,0 +1,73 @@
+// Piece 3: the viewers reduced (ring weight vx), then wire bytes W(n) for n hundred
+// players: chasers 40n at the lattice density; crowd KB/s = 13 (40n)^2 av / p / 1000;
+// headers IP+UDP 28, DATA 21, STATE 9 a 1,395-byte datagram of 105 records;
+// TICK_END 21 B at 20 Hz a player. Ceilings: 12.5 Gbps = 1,562,500 KB/s, and the
+// bot's budget of 100 KB and 100 datagrams a player a second.
+on start:
+  var p = @P@
+  var nf = @NF@
+  var ff = @FF@
+  var sa = 0
+  var sw = 0
+  var av = 0
+  var epm = 0
+  var hpm = 0
+@VIEWERS@
+  av := div(sa, sw)
+  epm := div(mul(av, 1000), add(mul(20, nf), mul(5, ff)))
+  hpm := div(mul(58, 1000), 1365)
+  log("EDGE {epm} RECORDS {av} HEADER {hpm}")
+  var n = 0
+  var t = 0
+  var crowd = 0
+  var wire = 0
+  var per = 0
+  var dg = 0
+  var cap = 1562500
+  var ceil1 = 0
+  var ease1 = 0
+  var rule = 0
+  var dgrule = 0
+  var c2 = 0
+  var c3 = 0
+  var c4 = 0
+  n := 1
+  while lt(n, 600):
+    t := div(mul(mul(40, n), mul(40, n)), p)
+    crowd := mul(div(mul(div(t, 10), av), 100), 13)
+    wire := add(mul(div(crowd, 1000), add(1000, hpm)), mul(42, n))
+    per := div(mul(wire, 10), n)
+    dg := add(20, div(mul(div(wire, n), 10), 1395))
+    branch le(wire, cap)
+    | ceil1 := n
+    | log("")
+    branch le(wire, div(cap, 2))
+    | ease1 := n
+    | log("")
+    branch le(per, 100000)
+    | rule := n
+    | log("")
+    branch le(dg, 100)
+    | dgrule := n
+    | log("")
+    branch le(div(wire, 2), cap)
+    | c2 := n
+    | log("")
+    branch le(div(wire, 3), cap)
+    | c3 := n
+    | log("")
+    branch le(div(wire, 4), cap)
+    | c4 := n
+    | log("")
+    branch math/eq(n, 180)
+    | log("LEADER ghost-town-0xlorenz 18000 {per} 58923")
+    | log("")
+    branch math/eq(n, 200)
+    | log("LEADER doorbuster-miniminh 20000 {per} 56221")
+    | log("")
+    branch math/eq(n, 220)
+    | log("LEADER hell-casino-spaceghost 22000 {per} 62775")
+    | log("")
+    n := add(n, 1)
+  log("CEILING {ceil1} {ease1} {rule} {dgrule}")
+  log("CENSUS {c2} {c3} {c4}")

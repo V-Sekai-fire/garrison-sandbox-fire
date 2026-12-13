@@ -27,7 +27,7 @@ references:
       - name: "JeffersonLab E2SAR contributors"
     url: "https://github.com/JeffersonLab/E2SAR/issues/202"
   - type: generic
-    title: "[RFC, net-next, 00/11] udp gso"
+    title: "[RFC,net-next,00/11] udp gso"
     authors:
       - family-names: "de Bruijn"
         given-names: "Willem"
@@ -38,12 +38,12 @@ references:
       - name: "devork"
     url: "https://devork.be/blog/2023/11/modern-linux-sockets/"
   - type: generic
-    title: "Hacker News discussion: io_uring and UDP batching"
+    title: "io_uring doesn't really have equivalent, it can't batch multiple UDP datagrams (Hacker News comment)"
     authors:
       - name: "Hacker News contributors"
     url: "https://news.ycombinator.com/item?id=45388971"
   - type: generic
-    title: "netdev: io_uring zerocopy send discussion"
+    title: "Re: [RFC 6/6] io_uring/notif: implement notification stacking (netdev)"
     authors:
       - name: "netdev contributors"
     url: "https://lists.openwall.net/netdev/2024/04/15/344"

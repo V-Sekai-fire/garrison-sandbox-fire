@@ -125,6 +125,7 @@ class World : public NetHandler {
 		uint32_t gen = 0;
 		std::vector<uint32_t> sends, enters, chat_from;
 		std::vector<std::pair<uint32_t, std::pair<int8_t, int8_t>>> bobs;
+		std::vector<uint32_t> words; // scan_run's output for one viewer
 		Tx tx;
 		uint64_t bytes = 0;
 	};
@@ -150,7 +151,8 @@ class World : public NetHandler {
 	std::unordered_map<uint32_t, size_t> conn_slot_;
 	std::unordered_map<uint32_t, std::pair<Session *, uint32_t>> pending_;
 	// grid
-	std::vector<uint32_t> start_, items_, gid_;
+	std::vector<uint32_t> start_, items_, gid_, chatters_;
+	std::vector<uint32_t> qx_, qy_, due_; // the sorted players in 1/64 units and due this tick, for scan_run
 	MortonTree tree_; // over the Morton-sorted players, rebuilt each tick (encode_and_grid)
 	std::vector<uint64_t> keys_;
 	std::vector<float> px_, py_;

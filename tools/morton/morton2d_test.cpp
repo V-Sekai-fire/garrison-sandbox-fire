@@ -3,7 +3,8 @@
 // morton_prefix_is_the_octree_cell), exhaustive on a 16x16 grid as native_decide is: the prefix of a code at every
 // depth is its quadtree cell, so a cell is one code interval (hidama-fdb's code_in_prefix, in 2D).
 // The query, against brute force on clustered random worlds: every player within R of a viewer is in a run the
-// query returns. Build: c++ -std=c++20 -O2 -I server/src tools/morton/morton2d_test.cpp -o /tmp/morton2d_test
+// query returns. The Morton functions are the ones generated from Lean (server/src/morton2d_gen.c). Build:
+//   cc -std=c11 -O2 -c server/src/morton2d_gen.c -o /tmp/m.o && c++ -std=c++20 -O2 -I server/src tools/morton/morton2d_test.cpp /tmp/m.o -o /tmp/morton2d_test
 #include "morton_tree.hpp"
 #include <cmath>
 #include <cstdio>
@@ -12,7 +13,7 @@
 #include <vector>
 
 static int gates(bool planted) {
-	auto enc = [&](uint32_t x, uint32_t y) { return planted ? (morton2d_spread(x) | morton2d_spread(y)) : morton2d(x, y); };
+	auto enc = [&](uint32_t x, uint32_t y) { return planted ? (morton2d(x, 0) | morton2d(y, 0)) : morton2d(x, y); }; // planted: y not shifted
 	int roundtrip = 0, dup = 0, prefix = 0;
 	std::set<uint32_t> seen;
 	for (uint32_t y = 0; y < 16; y++)

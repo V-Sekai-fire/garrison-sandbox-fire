@@ -10,23 +10,13 @@
 #include <cstdint>
 #include <vector>
 
-// 2D Morton code: x in the even bits, y in the odd (16 bits an axis).
-inline uint32_t morton2d_spread(uint32_t v) {
-	v &= 0xffffu;
-	v = (v | (v << 8)) & 0x00ff00ffu;
-	v = (v | (v << 4)) & 0x0f0f0f0fu;
-	v = (v | (v << 2)) & 0x33333333u;
-	return (v | (v << 1)) & 0x55555555u;
+// 2D Morton code: x in the even bits, y in the odd (16 bits an axis). The functions are generated from Lean
+// (server/lean/GarrisonMorton.lean through Trust-Lean's proved printer, morton2d_gen.c), where they are proved
+// to compute the specification and to decode what they encode for every 16-bit cell.
+extern "C" {
+#include "morton2d_gen.h"
 }
-inline uint32_t morton2d_gather(uint32_t v) {
-	v &= 0x55555555u;
-	v = (v | (v >> 1)) & 0x33333333u;
-	v = (v | (v >> 2)) & 0x0f0f0f0fu;
-	v = (v | (v >> 4)) & 0x00ff00ffu;
-	return (v | (v >> 8)) & 0x0000ffffu;
-}
-inline uint32_t morton2d(uint32_t x, uint32_t y) { return morton2d_spread(x) | (morton2d_spread(y) << 1); }
-inline void morton2d_inverse(uint32_t m, uint32_t &x, uint32_t &y) { x = morton2d_gather(m), y = morton2d_gather(m >> 1); }
+inline void morton2d_inverse(uint32_t m, uint32_t &x, uint32_t &y) { x = morton2d_x(m), y = morton2d_y(m); }
 
 struct MortonTree {
 	struct Node {

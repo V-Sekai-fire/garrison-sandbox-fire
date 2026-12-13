@@ -11,7 +11,7 @@ server used 1.81 CPUs (5,557 samples at 199 Hz over 15 s). Each sample is put
 in one bucket, its innermost owner (exclusive), so the shares add up:
 
 | Share of all | Share of ours | Where |
-|-------------:|--------------:|-------|
+| -------------: | --------------: | ------- |
 | ~~33.3%~~ | - | ~~loopback delivery into the bots' sockets and the desk's netfilter, inside our `sendmmsg`~~ |
 | 16.4% | 24.6% | kernel send path to the device (`udp_sendmsg`, `ip_make_skb`, route, qdisc) |
 | 15.8% | 23.7% | `World::build_view_node`, `was_within` (the AOI walk) |
@@ -73,7 +73,7 @@ control (the rules, the harness's wire format, AWS, or a setting that is not
 a sysctl).
 
 | # | Way | Where it cuts | Est. gain | Legal | Cost |
-|--:|-----|---------------|-----------|-------|------|
+| --: | ----- | --------------- | ----------- | ------- | ------ |
 | 1 | Shared per-cell STATE blocks: build each cell's records once a tick, each viewer copies the cells it sees | view walk + emit (~19%) | 3-5x on view work | yes | large |
 | 2 | Write records straight into the datagram buffer (no `view.unrel` then `Packer` copy) | emit + send_tick | 1.3x on those | yes | medium |
 | 3 | No heap allocation per reliable frame (`RelOut` `Buf` copies, `make_shared` broadcast chunks): one arena a tick | send_tick | 1.5x on it | yes | medium |
@@ -104,7 +104,7 @@ order; a row only shrinks its own bucket. Mid estimates, low to high in
 brackets:
 
 | # | Way | Bucket (now) | After | Saves |
-|--:|-----|--------------|------:|------:|
+| --: | ----- | -------------- | ------: | ------: |
 | 12 | futex wait, no spin | pool 13.4% | 3% | 10.4 (8-12) |
 | 1 | shared per-cell blocks | AOI walk 23.7% | 6% | 17.7 (14-19) |
 | 2, 9 | write into the datagram, emit in walk order | emit 12.2% | 6% | 6.2 (4-8) |

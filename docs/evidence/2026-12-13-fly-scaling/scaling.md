@@ -1,7 +1,7 @@
 # Server tick phases by players, Fly performance-16x, server on CPUs 0-7, ramp seed 42 (medians of the 100-tick averages at each step)
 
 | players | old sim | old fdb | old fanout | old worst | main sim | main fdb | main fanout | main worst | fanout change |
-|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 1,000 | 0.90 | 0.44 | 1.54 | 10.63 | 1.05 | 0.44 | 2.67 | 13.65 | +73% |
 | 2,000 | 1.62 | 0.26 | 2.71 | 12.44 | 2.00 | 0.20 | 5.06 | 18.60 | +87% |
 | 3,000 | 2.80 | 0.24 | 4.37 | 16.58 | 3.68 | 0.09 | 7.43 | 22.99 | +70% |

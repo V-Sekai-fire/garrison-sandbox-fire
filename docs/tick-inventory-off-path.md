@@ -16,9 +16,7 @@ the critical path only when a leader does it or a profile shows its bucket.
 
 | # | Way | Where it cuts | Est. gain | Legal | Cost |
 | --: | ----- | --------------- | ----------- | ------- | ------ |
-| 4 | Connected socket a player (`SO_REUSEPORT` + `connect`): the route and address are cached, no `msg_name` | kernel send (`ip_route_output` 3.8%, lookups) | 5-15% of send | yes | medium |
 | 6 | `io_uring` sends (`IORING_OP_SENDMSG`, SQPOLL): sends leave the tick threads; no UDP batch like `sendmmsg` (web) | tick wall time; CPU moves to a kernel thread | wall 1.5x, CPU same or worse | yes | large |
-| 7 | `SO_NO_CHECK` (no UDP checksum on IPv4) | `ip_make_skb` csum | small (ENA offloads) | yes | small |
 | 9 | Emit in walk order (the tree is Morton order): no `sends_k` sort | sort ~1% | small | yes | small |
 | 11 | Far ring by temporal coherence: re-test only players near the 150 edge | view walk on due ticks | 2x on far work | yes | medium |
 | ~~14~~ | ~~Fewer bytes a record where the format allows (fixed by the harness; far rows already every 4th tick)~~ | ~~copy, NIC~~ | ~~small~~ | ~~yes~~ | ~~small~~ |
@@ -34,8 +32,7 @@ the critical path only when a leader does it or a profile shows its bucket.
 
 | # | Way | Bucket (now) | After | Saves |
 | --: | ----- | -------------- | ------: | ------: |
-| 4, 5, 7 | connected sockets, bigger batches, no UDP checksum | kernel send 24.6% | 21% | 3.6 (2-6) |
-| 6, 13 | io_uring sends, pipelining | wall time only | - | 0 CPU |
+| 6 | io_uring sends | wall time only | - | 0 CPU |
 | 15 | sysctls | kernel | - | ~0 CPU |
 
 ## From the web (2026-12-13)

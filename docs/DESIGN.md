@@ -165,6 +165,66 @@ concern. None runs during scoring except what the Host does, and none needs a
 per-tick broadcast to every player; an alert goes to a Circle's players on
 change, rate-limited.
 
+## Scale
+
+Computed from the core rules, data/core.json (hotspot radius 200, a 3,000-unit
+jump every 1,200 ticks) and the bots' published play (40% wander, 40% chase the
+hotspot, 20% stand and USE; at least half the chasers within 1.5 radii before
+each jump).
+
+- The world is 10,000 x 10,000 units, crossed in 100 s (141 s on the diagonal)
+  at the core's 100 units a second. A jump is a 30 s run out of every 60 s
+  period. One view (radius 150) is 1/1,415 of the world.
+- Tidepool's map, which Garrison still ships, lets a new player reach 15% of it
+  (land 10.1%, shallows 4.9%); the hotspot lands only in the shallows.
+- The crowd sets capacity, and the rules fix its density whatever the map: at
+  25,000 players at least 5,000 stand within 300 units of the hotspot, so a
+  crowd player sees about 1,250 others (139 within 50) and must be sent about
+  108 KB a second (near players every tick, far ones every 4th); the server
+  sends about 4.8 Gb/s of the box's 12.5. At 6,000 players these are 300 others
+  and 26 KB a second.
+- Read as metres, Garrison's world is 100 km^2 with 4,000 m^2 a player at
+  25,000, 600 m^2 on Tidepool's free ground. A unit is not a metre (a 100 m/s
+  march is not a walk): the honest measure is time, a whole war crossed in
+  under two minutes.
+- So the war is one battlefield: Ports, POI and fortresses are spaced for runs
+  of 10 to 30 s; the world holds about 1,415 views (about 212 on Tidepool's free
+  ground), so one POI to about ten views is on the order of 140 POI; and
+  Garrison's own map should open more free ground, which spreads the wanderers
+  (each sees about 47 others at 25,000 on 15% free ground) but cannot thin the
+  crowd.
+
+## Two spaces: the core's and the one we draw
+
+The core decides where a player is (the map and the movement rule) and who sees
+whom (straight-line distance, 150 and 155 units); the game may draw anything
+(CORE.md). Garrison keeps the two apart:
+
+- **Core space** is the flat 10,000 x 10,000, the only authority: movement,
+  terrain, visibility, capacity. A layer is a movement permission per cell, not
+  a world of its own: a player in the Vault directly below a crowd is sent every
+  one of them, and they are sent him. The client may draw him underground or
+  faded; it may not drop him.
+- **Drawn space** is what the client shows: a warp of core space that must stay
+  continuous and one-to-one (no tears, no overlaps), so players who see each
+  other are drawn near each other. Input goes back through the inverse warp (a
+  drag on the screen becomes a MOVE direction; a click becomes a COMMAND cell).
+
+Planned in tiers, by what each is worth before the deadline (capacity first,
+then Garrison's own loop, then presentation):
+
+| Tier | What | Cost | When |
+| --- | --- | --- | --- |
+| 1 | one skewed frustum for the whole world, a three-quarter camera tilted toward the front; the frontier recedes, so a 100 s world reads as a far one; per-stratum parallax | about a day: one projective transform and its inverse | after the loop works |
+| 1 | names from a position's coarse-to-fine digits (realm, province, district), as labels only | hours | with the client's map |
+| 2 | a skew per region (each land its own look), blended over a band of at least 155 units at the seams so no visible pair crosses a jump | days, and art a region | only if Garrison is in the top 5 |
+| 3 | a camera per player, each skewing the world around its own player | days: input and clicks mapped per view | only if Garrison is in the top 5 |
+
+Coarse digits name places; they never cut the drawn world into separate places
+(a portal look), which would put next-door neighbours in different worlds on the
+screen while the core keeps them in each other's view: the split the rules
+forbid.
+
 ## Capacity: who pays for each mechanic
 
 The leaderboard scores the official 5-minute hold of bots, which send only the

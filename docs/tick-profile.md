@@ -1,7 +1,7 @@
 # Where GA's tick CPU goes (BPF, 2026-12-13)
 
 The profile behind [the tick inventory](tick-inventory.md)'s shares and fixed
-point.
+point. Raw windows: `docs/evidence/2026-12-13-tick-profile-5048/`.
 
 `tools/ci/profile_hold.sh`, main b3caa34, seed 42, 5,048 players held. The
 server used 1.81 CPUs (5,557 samples at 199 Hz over 15 s). Each sample is put

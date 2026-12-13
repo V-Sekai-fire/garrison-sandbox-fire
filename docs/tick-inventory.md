@@ -33,6 +33,8 @@ under the rules and AWS policy. GA's CPU after is cumulative, on the desk's
 shares (100% = 3,708 samples of [one BPF profile](tick-profile.md), 5,048
 players, loopback included); step 9 needs the owner's approval (a c6in).
 Everything else is in [the off-path inventory](tick-inventory-off-path.md).
+Each step is pre-registered as a frontier level in
+[the tick levels](tick-frontier.md).
 
 | Step | Done | # | Way | Where it cuts | Est. gain | Cost | GA's CPU after | Gain |
 | --: | --- | --: | ----- | --------------- | ----------- | ------ | --: | --: |

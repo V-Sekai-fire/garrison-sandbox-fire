@@ -6,6 +6,8 @@
 #   fuzz       the audit stays clean under FDB's buggify (lane fuzz);
 #   invariant  a normal run is conformant and the audit's invariants hold: no lost, stale or split player (the lane
 #              tools/lanes names control).
+# A pull request that changes the server or how it is built and run also runs the official conformance check (200
+# players, 120 s) on round 2's 8 crowd classes (gate); the lanes check seed 1 for 65 s.
 # The Lean build and the braid run only when their files change. By hand: the probe and the ramp. The server and
 # the bots share one 4-vCPU runner, so the ramp is a regression number, not an official score.
 name: Conformance and ramp
@@ -298,6 +300,7 @@ jobs:
     outputs:
       lean: ${{ steps.f.outputs.lean }}
       braid: ${{ steps.f.outputs.braid }}
+      server: ${{ steps.f.outputs.server }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -307,6 +310,36 @@ jobs:
           d=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "lean=$(grep -qE '^(server/lean/|server/src/(morton2d|scan_run)_gen\.|tools/scan/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "braid=$(grep -qE '^(tools/braid/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
+          echo "server=$(grep -qE '^(server/|run\.sh$|build\.sh$|install\.sh$|setup\.sh$|flake\.(nix|lock)$|\.github/workflows/conformance\.yml$|tools/ci/(box|check)\.sh$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
+
+  # The official conformance check (200 players, 120 s) on round 2's 8 crowd classes, on pull requests that change
+  # the server or how it is built and run; the lanes above run seed 1 only, 65 s.
+  gate:
+    needs: [tide-bot, changes]
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: [3, 6, 106, 44, 1, 28, 19, 2]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: entry
+      - uses: actions/download-artifact@v7
+        with:
+          name: tide-bot
+          path: bot
+      - name: Clean Ubuntu 24.04 box, install.sh, build.sh
+        run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
+      - name: run.sh and the conformance check (200 players, 120 s)
+        run: bash entry/tools/ci/check.sh "$GITHUB_WORKSPACE/entry" "${{ matrix.seed }}" check
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gate-seed-${{ matrix.seed }}
+          path: out/
 
   # The Morton kernels from Lean (server/lean): Trust-Lean and Mathlib's sources seeded from the flake (no clone),
   # Mathlib's prebuilt files from its cache, every theorem checked, and the C regenerated through Trust-Lean's

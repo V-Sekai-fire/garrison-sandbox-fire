@@ -23,6 +23,30 @@ static std::pair<size_t, size_t> cell_xy(float x, float y) {
 	return {std::min((size_t)(x / CELL), GRID - 1), std::min((size_t)(y / CELL), GRID - 1)};
 }
 
+// A cell's key is its Morton code (x in the even bits, y in the odd): sorted by it, the players of a square of
+// cells are one run, so the blocks cut from the sorted players are Morton ranges, compact instead of row strips
+// (tools/aoi: straddling pairs 60 to 36 in 2D). GRID is 400, so 9 bits an axis and MCELLS codes.
+constexpr size_t MBITS = 9, MCELLS = (size_t)1 << (2 * MBITS);
+static_assert(GRID <= ((size_t)1 << MBITS), "a cell coordinate fits MBITS bits");
+static uint32_t spread_bits(uint32_t v) {
+	v &= 0x1ff;
+	v = (v | (v << 8)) & 0x00ff00ffu;
+	v = (v | (v << 4)) & 0x0f0f0f0fu;
+	v = (v | (v << 2)) & 0x33333333u;
+	v = (v | (v << 1)) & 0x55555555u;
+	return v;
+}
+static uint32_t morton(size_t cx, size_t cy) { return spread_bits((uint32_t)cx) | (spread_bits((uint32_t)cy) << 1); }
+static uint32_t gather_bits(uint32_t v) {
+	v &= 0x55555555u;
+	v = (v | (v >> 1)) & 0x33333333u;
+	v = (v | (v >> 2)) & 0x0f0f0f0fu;
+	v = (v | (v >> 4)) & 0x00ff00ffu;
+	v = (v | (v >> 8)) & 0x0000ffffu;
+	return v;
+}
+static std::pair<size_t, size_t> unmorton(uint32_t m) { return {gather_bits(m), gather_bits(m >> 1)}; }
+
 static size_t stock_cell(float x, float y) {
 	size_t cx = std::min((size_t)((double)x / STOCK_CELL), STOCK_GRID - 1);
 	size_t cy = std::min((size_t)((double)y / STOCK_CELL), STOCK_GRID - 1);
@@ -53,7 +77,7 @@ static std::string clean_name(const std::string &name, uint32_t id) {
 
 World::World(uint64_t seed, TerrainMap map, Udp &udp, FdbLayer &fdb, TickPool &pool, int blocks, int reach, bool plant)
     : udp_(udp), fdb_(fdb), pool_(pool), blocks_(blocks < 1 ? 1 : blocks), reach_(reach), plant_(plant), scratch_((size_t)pool.threads()), map_(std::move(map)), rng_{seed ^ 0xA5A55A5ADEADBEEFull ^ now_nanos()},
-      start_(GRID * GRID + 1, 0), stock_(STOCK_GRID * STOCK_GRID, 1.0f), big_(seed, map_),
+      start_(MCELLS + 1, 0), stock_(STOCK_GRID * STOCK_GRID, 1.0f), big_(seed, map_),
       server_best_(game().species.size(), 0) {
 	for (auto &z : zone_frenzy_) z.next_start = 600 + rng_.below(1200);
 }
@@ -676,7 +700,7 @@ void World::encode_and_grid() {
 				continue;
 			}
 			auto [cx, cy] = cell_xy(xs_[i], ys_[i]);
-			keys_[i] = ((uint64_t)(cy * GRID + cx) << 32) | i;
+			keys_[i] = ((uint64_t)morton(cx, cy) << 32) | i;
 		}
 	});
 	std::sort(keys_.begin(), keys_.end());
@@ -694,7 +718,7 @@ void World::encode_and_grid() {
 			fl_[j] = f;
 		}
 	});
-	pool_.parallel_for(GRID * GRID + 1, [&](size_t lo, size_t hi, int) {
+	pool_.parallel_for(MCELLS + 1, [&](size_t lo, size_t hi, int) {
 		size_t j = (size_t)(std::lower_bound(keys_.begin(), keys_.end(), (uint64_t)lo << 32) - keys_.begin());
 		for (size_t c = lo; c < hi; c++) {
 			while (j < m && (keys_[j] >> 32) < c) j++;
@@ -725,7 +749,7 @@ void World::colour_blocks() {
 				continue;
 			}
 			auto [cx, cy] = cell_xy(xs_[i], ys_[i]);
-			bkeys_[i] = ((uint64_t)(cy * GRID + cx) << 32) | i;
+			bkeys_[i] = ((uint64_t)morton(cx, cy) << 32) | i;
 		}
 	});
 	std::sort(bkeys_.begin(), bkeys_.end());
@@ -765,14 +789,26 @@ void World::colour_blocks() {
 		contact[(size_t)h] |= 1ull << c, contact[(size_t)c] |= 1ull << h;
 	}
 	block_colour_.assign((size_t)total, 0);
-	auto row_of = [&](size_t j) { return (int64_t)((bkeys_[j] >> 32) / GRID); };
+	// A block's cells' bounding box (blocks are Morton ranges, not row strips): two blocks may touch the same
+	// row when their boxes are within the reach on both axes.
+	struct Box {
+		int64_t x0 = INT64_MAX, y0 = INT64_MAX, x1 = INT64_MIN, y1 = INT64_MIN;
+	};
+	std::vector<Box> box((size_t)total);
+	if (reach_ > 0)
+		for (size_t b = 0; b < (size_t)blocks_used; b++)
+			for (size_t j = block_start_[b]; j < block_start_[b + 1]; j++) {
+				auto [cx, cy] = unmorton((uint32_t)(bkeys_[j] >> 32));
+				Box &x = box[b];
+				x.x0 = std::min(x.x0, (int64_t)cx), x.x1 = std::max(x.x1, (int64_t)cx);
+				x.y0 = std::min(x.y0, (int64_t)cy), x.y1 = std::max(x.y1, (int64_t)cy);
+			}
 	auto conflicts = [&](size_t a, size_t b) {
 		if ((contact[a] >> b) & 1) return true; // a crossing joins them (the AVBD rule: no contact inside a colour)
 		if (block_start_[a] == block_start_[a + 1] || block_start_[b] == block_start_[b + 1]) return false;
 		if (reach_ <= 0) return false; // each player writes only its own row; cells are never split
-		int64_t a0 = row_of(block_start_[a]), a1 = row_of(block_start_[a + 1] - 1);
-		int64_t b0 = row_of(block_start_[b]), b1 = row_of(block_start_[b + 1] - 1);
-		return a0 <= b1 + reach_ && b0 <= a1 + reach_;
+		const Box &p = box[a], &q = box[b];
+		return p.x0 <= q.x1 + reach_ && q.x0 <= p.x1 + reach_ && p.y0 <= q.y1 + reach_ && q.y0 <= p.y1 + reach_;
 	};
 	colours = 1;
 	for (size_t b = 0; b < (size_t)total; b++) {
@@ -968,22 +1004,25 @@ void World::build_view(size_t v, Scratch &sc) {
 		if (dy > R) continue;
 		float w = std::sqrt(R * R - dy * dy) + 0.01f;
 		size_t x0 = cell_xy(std::max(vx - w, 0.0f), 0).first, x1 = cell_xy(std::max(vx + w, 0.0f), 0).first;
-		size_t row = gy * GRID, a = start_[row + x0], b = start_[row + x1 + 1];
-		for (size_t k = a; k < b; k++) {
-			float ddx = px_[k] - vx, ddy = py_[k] - vy, d2 = ddx * ddx + ddy * ddy;
-			if (d2 > AOI_KEEP * AOI_KEEP) continue;
-			uint32_t q = items_[k];
-			if (q == v) continue;
-			uint32_t id = gid_[k];
-			if (plant_split_ && split_pair(ids_[v], id)) continue; // planted split brain: this pair never sees each other
-			bool seen = stamp_[q] == (was | id);
-			if (!seen && d2 > AOI * AOI) continue;
-			stamp_[q] = kept | id;
-			view.vis_new.push_back({q, id});
-			uint8_t f = fl_[k];
-			if (!seen) enters_.push_back(q), sends_.push_back(q);
-			else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
-			if ((f & FL_CHAT) && d2 <= AOI * AOI) chat_from_.push_back(q);
+		for (size_t gx = x0; gx <= x1; gx++) { // a row's cells are not one run in Morton order: each cell's own run
+			uint32_t mc = morton(gx, gy);
+			size_t a = start_[mc], b = start_[(size_t)mc + 1];
+			for (size_t k = a; k < b; k++) {
+				float ddx = px_[k] - vx, ddy = py_[k] - vy, d2 = ddx * ddx + ddy * ddy;
+				if (d2 > AOI_KEEP * AOI_KEEP) continue;
+				uint32_t q = items_[k];
+				if (q == v) continue;
+				uint32_t id = gid_[k];
+				if (plant_split_ && split_pair(ids_[v], id)) continue; // planted split brain: this pair never sees each other
+				bool seen = stamp_[q] == (was | id);
+				if (!seen && d2 > AOI * AOI) continue;
+				stamp_[q] = kept | id;
+				view.vis_new.push_back({q, id});
+				uint8_t f = fl_[k];
+				if (!seen) enters_.push_back(q), sends_.push_back(q);
+				else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
+				if ((f & FL_CHAT) && d2 <= AOI * AOI) chat_from_.push_back(q);
+			}
 		}
 	}
 	if (chat_idx_[v] != NONE) chat_from_.push_back((uint32_t)v);

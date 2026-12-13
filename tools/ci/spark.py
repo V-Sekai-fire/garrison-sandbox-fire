@@ -13,9 +13,7 @@ BARS = "·▁▂▃▄▅▆▇█"  # · idle (under 1/16), then 1/8 steps to f
 def spark(vals): return "".join("·" if v < 1 / 16 else BARS[max(1, min(8, round(v * 8)))] for v in vals)
 cpus = sorted({c for c, _ in al})
 print(f"{label}  ({ticks.group(1) if ticks else '?'} ticks; one cell = 1 ms of the 50 ms tick, from tick start)")
-ruler = "".join("┬" if b % 10 == 0 else "─" for b in range(50))
-print("            " + "".join(f"{b:<10}" for b in range(0, 50, 10)) + "  ms since tick start")
-print(f"{'cpu':>4} {'core':>4}  ┌{ruler}┐  busy  idle  peak   (· idle, ▁ to █ busy; each CPU on its own 0 to 100% scale)")
+print(f"{'cpu':>4} {'core':>4}  " + "".join(f"{b:<10}" for b in range(0, 50, 10)) + "  busy  idle  peak   (ms since tick start; · idle, ▁ to █ busy; each CPU 0 to 100%)")
 srv_rows = []
 for c in cpus:
     a = [al[(c, b)] or 1 for b in range(50)]
@@ -26,7 +24,6 @@ for c in cpus:
     if server_cpu: srv_rows.append(s)
     use = sum(vals) / 50
     role = "UNUSED" if use < 0.01 else ("server" if server_cpu else "bots/other")
-    print(f"{c:>4} {c % 8:>4}  │{spark(vals)}│  {100 * use:3.0f}%  {100 - 100 * use:3.0f}%  {100 * max(vals):3.0f}%  {role}")
+    print(f"{c:>4} {c % 8:>4}  {spark(vals)}  {100 * use:3.0f}%  {100 - 100 * use:3.0f}%  {100 * max(vals):3.0f}%  {role}")
 if srv_rows:
     agg = [sum(r[b] for r in srv_rows) / len(srv_rows) for b in range(50)]
-print(f"{'':>4} {'':>4}  └{'─' * 50}┘")

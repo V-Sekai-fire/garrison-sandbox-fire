@@ -55,6 +55,12 @@ fact 1198. One attribute changes: a player is kept when its s is at least 2
 above the base's (the null rose 1, the slow lane fell 2). One null run sets
 that margin, so a second null run checks it before a player is kept.
 
+The second null run (49079919204) rose 6 to 8 (classes 5 and 1, late USE
+answers again): the margin of 2 is not calibrated on the old main either. No
+player is judged on the old main. The level is recalibrated on main after
+P0fix (8b162ed), whose drain is the cause of those flips; P1b ran on the old
+main and moved nothing (s 6 to 6, mean d 0.0 ms), so it is dropped there.
+
 A finding on the real artifact (its own lane, not in any rate): on main, seed
 19 (class 7, the crowd interior) fails on both sides of the null run: about
 2,600 of 4,000 players connected, dropped connections above 140%, tick p99

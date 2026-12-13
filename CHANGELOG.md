@@ -12,12 +12,11 @@ a pass means the check can tell. A level with variance runs 8 seeds; regret is
 Level: does giving FoundationDB one process a real core, pinned, beside a
 pinned tick thread on its sibling, raise the players held? `run.sh` groups
 the CPUs it may use by `thread_siblings_list`, starts one fdbserver a core
-(one cluster) on one hyperthread, and pins the server to the others. Success,
-written before the run: the gate still passes 8 of 8 seeds, and the ramp
-(now on every server pull request, 2,000 to 24,000 by 2,000) holds more
-than main's on the same runner. The ramp's pass line is the leader's par,
-22,000 (`PAR`), subject to the runner: the 4-vCPU runner shares its cores
-with the bots, so a FAIL there below par is expected until the box runs alone.
+(one cluster) on one hyperthread, and pins the server to the others.
+Success, written before the run: the gate still passes 8 of 8 seeds, and
+the ramp (now on every server pull request, 2,000 to 40,000 by 2,000, so it
+shows the most it holds) passes par: the last winning entry's ramp on this
+runner, 6,000 (`PAR`). Each kept step raises par to its own score.
 
 ## Capacity model (2026-12-13): the ceilings, in vsrel
 

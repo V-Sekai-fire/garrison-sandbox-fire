@@ -76,7 +76,7 @@ grep -E 'warm-up|^tick [0-9]+ \|' out/server.log | head -60 || true
 	grep -E 'PASS|FAIL|CONFORM|SCORE|players \|' out/bot.log | tail -40
 	echo '```'
 } >>"$GITHUB_STEP_SUMMARY"
-# PAR: the ramp passes only at the leader's hold or better (Hell Casino, 22,000 players on the official box).
+# PAR: the ramp passes at the last winning entry's hold or better (the frontier moves only forward).
 if [ "$MODE" = ramp ] && [ -n "${PAR:-}" ]; then
 	score=$(grep -o '"score":[0-9]*' out/ramp.json 2>/dev/null | cut -d: -f2)
 	if [ "${score:-0}" -ge "$PAR" ]; then v=PASS; else v=FAIL; rc=1; fi

@@ -1,6 +1,12 @@
 #include <unordered_map>
 #include "world.hpp"
 #include "morton_tree.hpp"
+// scan_run_gen.h is C11 (uint32_t *restrict buffers); C++ spells restrict __restrict.
+#define restrict __restrict
+extern "C" {
+#include "scan_run_gen.h"
+}
+#undef restrict
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -34,6 +40,13 @@ static std::pair<size_t, size_t> unmorton(uint32_t m) {
 	uint32_t x, y;
 	morton2d_inverse(m, x, y);
 	return {x, y};
+}
+
+// A coordinate in 1/64 units, as scan_run takes it (GarrisonScan.lean: rounded, so a distance moves by at most
+// 0.0111; the thresholds there lean safe).
+static uint32_t quantize(float x) {
+	float s = x * 64.0f;
+	return s <= 0.0f ? 0u : s >= 640000.0f ? 640000u : (uint32_t)lrintf(s);
 }
 
 static size_t stock_cell(float x, float y) {
@@ -696,10 +709,12 @@ void World::encode_and_grid() {
 	keys_.resize(online);
 	size_t m = keys_.size();
 	items_.resize(m), px_.resize(m), py_.resize(m), gid_.resize(m), fl_.resize(m);
+	qx_.resize(m), qy_.resize(m), due_.resize(m);
 	pool_.parallel_for(m, [&](size_t lo, size_t hi, int) {
 		for (size_t j = lo; j < hi; j++) {
 			uint32_t q = (uint32_t)keys_[j];
 			items_[j] = q, px_[j] = xs_[q], py_[j] = ys_[q], gid_[j] = ids_[q];
+			qx_[j] = quantize(xs_[q]), qy_[j] = quantize(ys_[q]), due_[j] = (tick + ids_[q]) % FAR_EVERY == 0;
 			uint8_t f = 0;
 			if (changed_[q]) f |= FL_CHANGED;
 			if (chat_idx_[q] != NONE) f |= FL_CHAT;
@@ -992,24 +1007,30 @@ void World::build_view(size_t v, Scratch &sc) {
 	// The outer ring is phased (tools/aoi step 3): a candidate beyond NEAR is taken only when due, before its
 	// stamp is touched; a visible one not taken is carried (kept, not sent) below, as entering and leaving may
 	// take up to FAR_EVERY ticks (docs/CORE.md). Chat comes from this tick's chatters, due or not.
+	// Each run goes through scan_run (scan_run_gen.c, generated from server/lean/GarrisonScan.lean through
+	// Trust-Lean): on fixed-point positions it keeps a player within 155 that is near or due and writes its index,
+	// with bit 31 when near and bit 30 when within 150. Here only the kept players are touched.
+	const uint32_t qvx = quantize(vx), qvy = quantize(vy);
+	auto &words = sc.words;
+	if (words.size() < items_.size()) words.resize(items_.size());
+	uint32_t nw = 0;
 	tree_.query(vx - AOI_KEEP, vy - AOI_KEEP, vx + AOI_KEEP, vy + AOI_KEEP, [&](uint32_t a, uint32_t b) {
-		for (size_t k = a; k < b; k++) {
-			float ddx = px_[k] - vx, ddy = py_[k] - vy, d2 = ddx * ddx + ddy * ddy;
-			if (d2 > AOI_KEEP * AOI_KEEP) continue;
-			uint8_t f = fl_[k];
-			if (d2 > NEAR * NEAR && !(f & FL_DUE)) continue; // the ring, not due: carried if visible
-			uint32_t q = items_[k];
-			if (q == v) continue;
-			uint32_t id = gid_[k];
-			if (plant_split_ && split_pair(ids_[v], id)) continue; // planted split brain: this pair never sees each other
-			bool seen = stamp_[q] == (was | id);
-			if (!seen && d2 > AOI * AOI) continue;
-			stamp_[q] = kept | id;
-			view.vis_new.push_back({q, id});
-			if (!seen) enters_.push_back(q), sends_.push_back(q);
-			else if (d2 <= NEAR * NEAR || (f & (FL_CHANGED | FL_DUE))) sends_.push_back(q);
-		}
+		nw = scan_run(qvx, qvy, a, b, qx_.data(), qy_.data(), due_.data(), words.data(), nw);
 	});
+	for (uint32_t i = 0; i < nw; i++) {
+		uint32_t w = words[i], k = w & 0x3fffffffu;
+		bool enter = (w & 0x40000000u) != 0;
+		uint32_t q = items_[k];
+		if (q == v) continue;
+		uint32_t id = gid_[k];
+		if (plant_split_ && split_pair(ids_[v], id)) continue; // planted split brain: this pair never sees each other
+		bool seen = stamp_[q] == (was | id);
+		if (!seen && !enter) continue; // 150 to 155 and not yet visible: not entered
+		stamp_[q] = kept | id;
+		view.vis_new.push_back({q, id});
+		if (!seen) enters_.push_back(q);
+		sends_.push_back(q); // near or due: sent
+	}
 	for (uint32_t q : chatters_) { // chat from every chatter within AOI, due or not
 		if (q == v) continue;
 		if (plant_split_ && split_pair(ids_[v], ids_[q])) continue;

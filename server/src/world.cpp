@@ -103,6 +103,10 @@ void World::add_player(Session *s, const std::string &name) {
 	}
 	uint32_t id = next_id_++;
 	double x = 0, y = 0;
+	for (int i = 0; spawn_gather_ && i < 64; i++) { // stress: every player at one gathering point (--spawn-gather)
+		x = gather_x_ + (rng_.f64() - 0.5) * 40.0, y = gather_y_ + (rng_.f64() - 0.5) * 40.0;
+		if (map_.allowed_at((float)x, (float)y, coast::LAYER_FOOT)) goto placed;
+	}
 	for (int i = 0; i < 64; i++) {
 		y = 200.0 + rng_.f64() * 9600.0;
 		x = coast::coast_x(y) - 10.0 - rng_.f64() * 60.0;
@@ -112,6 +116,7 @@ void World::add_player(Session *s, const std::string &name) {
 			break;
 		}
 	}
+placed:
 	alive_[slot] = true;
 	ids_[slot] = id;
 	xs_[slot] = (float)x, ys_[slot] = (float)y;

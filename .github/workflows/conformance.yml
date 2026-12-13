@@ -310,7 +310,7 @@ jobs:
           d=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "lean=$(grep -qE '^(server/lean/|server/src/(morton2d|scan_run)_gen\.|tools/scan/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "braid=$(grep -qE '^(tools/braid/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
-          echo "server=$(grep -qE '^(server/|run\.sh$|build\.sh$|install\.sh$|setup\.sh$|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
+          echo "server=$(grep -qE '^(server/|run\.sh$|build\.sh$|install\.sh$|setup\.sh$|flake\.(nix|lock)$|\.github/workflows/conformance\.yml$|tools/ci/(box|check)\.sh$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
 
   # The official conformance check (200 players, 120 s) on round 2's 8 crowd classes, on pull requests that change
   # the server or how it is built and run; the lanes above run seed 1 only, 65 s.

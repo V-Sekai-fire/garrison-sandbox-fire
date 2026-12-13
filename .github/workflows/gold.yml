@@ -53,12 +53,16 @@ jobs:
         with:
           name: tide-bot
           path: bot
-      - name: vsrel
-        run: bash entry/tools/braid/build.sh "$RUNNER_TEMP/vsrel"
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: cachix/cachix-action@v18
+        with:
+          name: v-sekai-fire
+      - name: vsrel (the flake's)
+        run: nix build --out-link "$RUNNER_TEMP/vsrel" "path:$GITHUB_WORKSPACE/entry#vsrel"
       - name: Clean Ubuntu 24.04 box, install.sh, build.sh
         run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
       - name: The captured run and the gold check
-        run: bash entry/tools/gold/ci.sh "$GITHUB_WORKSPACE/entry" "$RUNNER_TEMP/vsrel" 1 ${{ matrix.mode }}
+        run: bash entry/tools/gold/ci.sh "$GITHUB_WORKSPACE/entry" "$RUNNER_TEMP/vsrel/bin" 1 ${{ matrix.mode }}
       - if: always()
         uses: actions/upload-artifact@v6
         with:

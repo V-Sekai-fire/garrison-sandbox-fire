@@ -134,6 +134,39 @@ server CPUs); the official box does not, so desk numbers read pessimistic.
 - Validation, not training: the official box, through the upstream pull
   request, when the operator decides.
 
+## The commitment rule (operator, 2026-12-13)
+
+Any optimization that frontier learning discovers and validates (kept by the
+policy above, through the CI gate) is committed and shipped, unless one of
+the items below forbids it explicitly. Nothing else holds a validated
+optimization back. FoundationDB is used in every build: every player's row
+reaches it; its settings, commit shape and timing may be tuned.
+
+Explicitly forbidden (the complete list we check a change against):
+
+| Source | Forbidden |
+| --- | --- |
+| CORE.md, wire | changing the frame layout, the datagram layout, the handshake, or the 1,400-byte datagram limit; v1 is frozen |
+| CORE.md, world | shards, instances, layers or copies of the world: two players next to each other always see each other |
+| CORE.md, movement | any movement other than the exact rule on the shared terrain map; a terrain map breaking its validity rules (at most 20% blocked, connected, no dead zones, spawns on layer 0, free layers reachable, the crowd can follow the hotspot) |
+| CORE.md, visibility | any position beyond 155 units; near players less than every tick; far players less than every 4th tick; enter or leave later than 4 ticks; a position before INFO |
+| CORE.md, USE | other odds than `data/core.json`; a balance anything but USE's own total; answers later than 2 ticks; accepting a too-early USE or an illegal LAYER |
+| CORE.md, networking | kernel bypass: AF_XDP, DPDK, raw sockets, packet-building eBPF, custom kernels or kernel modules |
+| CORE.md, bots | special-casing bots: a human and a bot get the same bytes from the same code path and the same build |
+| CORE.md, machine | other machines or services off the box; anything not built and run from our submission folder by the four scripts within their limits (`build.sh` 10 minutes, `run.sh` answering in 30 s) |
+| CORE.md, load generator | more than 100 KB or 100 datagrams a player a second if it overloads the load generator (the step fails) |
+| CORE.md, entry | more than one entry; a license other than MIT; no playable browser client in `web/`; dropping a client for anything but a malformed or unknown core frame |
+| AWS Acceptable Use Policy | touching anything but our own instance: the load generator, the benchmark account, other hosts, network abuse or security probing |
+
+Allowed by name, and so in scope for frontier learning: packing and batching
+(`sendmmsg`, GSO, io_uring), threads, sockets, the spread over the 16 ports,
+resend timing, socket options, `sysctl` through `setup.sh`, CPU pinning,
+memory layout, a CPU-specific build on the scoring box, splitting the work
+over threads or processes on the box, spawn placement (CORE.md: "spreading
+spawns out thins crowds and can raise your score"), extension opcodes, and
+lighter games ("a server that sends minimal data outside the core can score
+higher").
+
 ## Round 5 players, toward parity, in order
 
 1. Node visibility, near ticks: skip a near-tick node that no player entered

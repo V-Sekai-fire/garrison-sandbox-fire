@@ -50,10 +50,12 @@ server change: `tools/aoi/check.sh <vsrel build>` (`nix build .#vsrel`; its
 ## Known (2026-12-13): does not finish on the runtime's fixed heap
 
 `.#vsrel` builds the runtime with its own fixed heap (24M words), as the FlowRV
-guest has it; aoi was written against an 8x heap that is gone. On it, the
-`step_*` and `order_*` checks and the 3D geometry run out (`!memory`); the 2D
-geometry passes. Either the searches are cut into pieces as `tools/braid`'s are,
-or the kernel stops growing its heap with the steps
-(V-Sekai-fire/hidama-logic-language#38). Two gates also pass without measuring:
-`3d box_covered` and `3d ring_covered` compare an incomplete count with an
-incomplete control and print `ok`.
+guest has it; aoi was written against an 8x heap that is gone.
+
+- [ ] `step_*` and `order_*` finish on the fixed heap (they run out,
+  `!memory`): cut into pieces as `tools/braid`'s are, or the kernel's heap
+  grows with live streams (V-Sekai-fire/hidama-logic-language#38).
+- [ ] The 3D geometry finishes on the fixed heap (the 2D geometry passes).
+- [ ] `3d box_covered` and `3d ring_covered` fail when their control is
+  incomplete: today they compare two incomplete counts and print `ok`.
+- [x] The 8x heap patch (`tools/braid/build.sh`): removed.

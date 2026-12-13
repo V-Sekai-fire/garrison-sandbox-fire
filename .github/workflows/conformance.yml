@@ -205,6 +205,32 @@ jobs:
           name: lanes-${{ matrix.lane }}
           path: out/lanes/
 
+  # The Morton kernels from Lean (server/lean): Trust-Lean and Mathlib's sources seeded from the flake (no clone),
+  # Mathlib's prebuilt files from its cache, every theorem checked, and the C regenerated through Trust-Lean's
+  # proved printer must equal server/src/morton2d_gen.{h,c} byte for byte.
+  lean:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: DeterminateSystems/nix-installer-action@v23
+      - uses: cachix/cachix-action@v18
+        with:
+          name: v-sekai-fire
+      - name: Build server/lean and compare the generated C
+        run: |
+          nix develop "path:$PWD" -c bash -c '
+            set -e
+            cd server/lean
+            lean-seed-packages .
+            lake exe cache get
+            lake build
+            mkdir -p "$RUNNER_TEMP/gen"
+            lake env lean --run Export.lean "$RUNNER_TEMP/gen"
+            cmp "$RUNNER_TEMP/gen/morton2d_gen.h" ../src/morton2d_gen.h
+            cmp "$RUNNER_TEMP/gen/morton2d_gen.c" ../src/morton2d_gen.c
+            echo "generated C matches"'
+
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.
   braid:
@@ -217,7 +243,10 @@ jobs:
         with:
           name: v-sekai-fire
       - name: The 2D Morton gates and the radix tree's AABB query (tools/morton), with their planted defects
-        run: c++ -std=c++20 -O2 -Wall -I server/src tools/morton/morton2d_test.cpp -o "$RUNNER_TEMP/morton2d_test" && "$RUNNER_TEMP/morton2d_test"
+        run: |
+          cc -std=c11 -O2 -Wall -Werror -fsanitize=address,undefined -c server/src/morton2d_gen.c -o "$RUNNER_TEMP/morton2d_gen.o"
+          c++ -std=c++20 -O2 -Wall -fsanitize=address,undefined -I server/src tools/morton/morton2d_test.cpp "$RUNNER_TEMP/morton2d_gen.o" -o "$RUNNER_TEMP/morton2d_test"
+          "$RUNNER_TEMP/morton2d_test"
       - name: The braid in pieces, natively and on FlowRV (the flake's vsrel, vkr_flowrv and guest)
         run: |
           nix build --out-link "$RUNNER_TEMP/vsrel" "path:$PWD#vsrel"

@@ -7,22 +7,22 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
-## The proxy + territory-sim architecture, decided on the latency evidence (2026-12-14)
+## The N-dual-role multi-process architecture, decided on the latency evidence (2026-12-14)
 
 docs/evidence/2026-12-14-proxy-territory-latency.md records the multi-process
-architecture decided after measuring the dead ends. Stage 1 needs 13,000 and
-single-process tops out near 9,000 (one core), so territory processes are
-mandatory. The input-latency gate (MOVE/USE ack p95 < 100 ms, p99 < 150 ms)
-kills routing a player's input to another process and waiting a tick, and the
-per-viewer AOI read is read-count bound (measured: fanout 10.8 ms, worst 108
-ms, 67 late ticks, stalled below 3000). But a colocated FDB hop is ~2-3 ms, not
-a tick (every ramp measured fdb ~3 ms), so the decided split is a thin
-transport proxy that binds all 16 ports (no SO_REUSEPORT, no port slicing) and
-writes each intent to FDB on receipt, plus N territory sim processes that each
-read their territory + 160-unit halo in one coarse range read and run the slow
-gameplay. The ack is ~55 ms (one sim tick plus two ~2-3 ms colocated hops),
-inside the gate. Not built -- decided on evidence; the first slice is the thin
-proxy.
+architecture decided after measuring the dead ends. Single-process is
+blocklisted: one core tops out ~9,000, below stage 1's 13,000, so it is only
+the conformance baseline, not a scoring path. The input-latency gate (ack
+p95<100 p99<150 ms) kills routing input across a tick, and the per-viewer AOI
+read is read-count bound (measured: fanout 10.8 ms, worst 108 ms, 67 late,
+stalled <3000). But a colocated FDB hop is ~2-3 ms, not a tick (every ramp
+measured fdb ~3 ms). The decided split is N dual-role processes (not one
+all-ports proxy, which needs forbidden reuseport eBPF and serializes sends on
+one core, throttling the 8-ENA-queue send ceiling): each binds a disjoint port
+slice (plain bind, no SO_REUSEPORT, io_uring transport) AND owns a Morton
+territory it reads in one coarse range read, with FDB the colocated ~2-3 ms bus
+between them. Ack ~55 ms (one sim tick + two hops), inside the gate. Not built
+-- decided on evidence; first slice is the intent stream.
 
 ## Territory assignment bounds the per-process working set to 15% vs flow-hash's 106% (2026-12-14)
 

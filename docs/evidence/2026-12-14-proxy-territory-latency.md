@@ -2,7 +2,9 @@
 
 The multi-process layer has to pass **stage 1 (13,000 players)**; the
 single-process server tops out near 9,000 on the official box (CPU-bound on one
-core), so more cores -- more processes -- is mandatory. This records the
+core), so more cores -- more processes -- is mandatory. **Single-process is
+blocklisted**: one core cannot reach 13,000, so it is not a scoring path, only
+the conformance/history-vis baseline. This records the multi-process
 architecture decided after measuring the dead ends, and the latency math that
 makes it viable.
 
@@ -49,9 +51,9 @@ moment before the sim step, and the hop is just the FDB round trip.
 
 | stage | cost | why |
 | --- | --- | --- |
-| proxy writes the intent to local FDB | ~1-2 ms | colocated commit, on packet receipt |
+| transport writes the intent to local FDB | ~1-2 ms | colocated commit, on packet receipt |
 | sim reads intents, simulates | ~50 ms | the one irreducible tick (gameplay) |
-| sim writes rows, proxy reads and sends | ~2-3 ms | colocated read + send |
+| sim writes rows, transport reads and sends | ~2-3 ms | colocated read + send |
 | **MOVE / USE ack** | **~55 ms p50** | fits p95 < 100, p99 < 150, with headroom |
 
 The binding cost is the single sim tick, not the hops; two colocated hops add
@@ -68,10 +70,10 @@ territory >= AOI, sized for load balance.
 
 ## Risk and status
 
-This is the largest structural change in the effort (a proxy process, an intent
-stream, a result stream, territory sim). It is **not built**; it is decided on
-the evidence above. The first verifiable slice is the thin proxy owning all
-ports and writing intents to FDB (the minimal first hop), with the territory sim
-built and gated on the ramp after. Balance is already solved without
-SO_REUSEPORT (the port shuffle-deal); the proxy makes even that moot by giving
-one process all the ports.
+This is the largest structural change in the effort (N dual-role processes, an
+intent stream, a result stream, territory sim, io_uring transport). It is **not
+built**; it is decided on the evidence above. The first verifiable slice is the
+intent stream -- a transport writes each packet's intent to FDB and a territory
+sim reads its cell's intents -- gated on the ramp, with the AOI send path after.
+Single-process is blocklisted (it cannot reach 13,000); the N-dual-role split is
+the only scoring path.

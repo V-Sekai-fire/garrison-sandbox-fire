@@ -83,45 +83,99 @@ def bigmin (lo hi zc : UInt32) : UInt32 :=
 def litmax (lo hi zc : UInt32) : UInt32 :=
   notU (bigmin (notU hi) (notU lo) (notU zc))
 
-/-! ## Correctness against brute force, exhaustively at 3 bits a dimension
+/-! ## Full 32-bit correctness, by `bv_decide`
 
-`morton` on 3-bit coordinates gives 6-bit codes. The check runs every box (`xlo ≤ xhi`, `ylo ≤ yhi`), and for
-every cursor `zc` in `[lo, hi]` that has *left* the box (the only time BIGMIN/LITMAX are called), compares the
-kernels to the true minimum/maximum of the box's codes on the right side of `zc`. Equality with the brute
-minimum is the full statement: `bigmin` is the least in-box code `≥ zc`, `litmax` the greatest in-box code
-`≤ zc`. -/
+`inBoxZ` decodes `z` and asks whether it lands in the box `[xlo, xhi] × [ylo, yhi]`. For every 16-bit box
+(`xlo ≤ xhi`, `ylo ≤ yhi`) and every cursor that has left the box inside `[lo, hi]`, `bigmin` is the least
+in-box code `≥ zc` and `litmax` the greatest in-box code `≤ zc`: membership, the bound, and
+minimality/maximality. Each is a bitvector statement over the whole 32-bit range, discharged by `bv_decide`
+(a kernel-checked SAT certificate over every input, not a sample). The walk's 32 shift amounts are concrete
+and are rewritten to literals so the solver sees the shifts. -/
 
-def coords3 : List UInt32 := (List.range 8).map UInt32.ofNat
+def inBoxZ (xlo xhi ylo yhi z : UInt32) : Prop :=
+  xlo ≤ gather z ∧ gather z ≤ xhi ∧ ylo ≤ gather (z >>> 1) ∧ gather (z >>> 1) ≤ yhi
 
-def inBoxC (xlo xhi ylo yhi z : UInt32) : Bool :=
-  let gx := gather z
-  let gy := gather (z >>> 1)
-  xlo ≤ gx && gx ≤ xhi && ylo ≤ gy && gy ≤ yhi
+/-- Unfold the walk to a flat bitvector term (shifts to literals) and close it with `bv_decide`. -/
+local macro "zr_bv" : tactic =>
+  `(tactic| (simp only [inBoxZ, bigmin, litmax, bitsHiLo, List.range, List.range.loop, List.reverse,
+      List.reverseAux, List.foldl, bigStep, maskOf, sel, notU, dmask, bitAt, lowerAt, loadMin, loadMax,
+      morton, spread, gather, Nat.reduceMod, beq_iff_eq, Nat.reduceEqDiff, reduceIte,
+      show (UInt32.ofNat 0 = 0) from rfl,
+      show (UInt32.ofNat 1 = 1) from rfl,
+      show (UInt32.ofNat 2 = 2) from rfl,
+      show (UInt32.ofNat 3 = 3) from rfl,
+      show (UInt32.ofNat 4 = 4) from rfl,
+      show (UInt32.ofNat 5 = 5) from rfl,
+      show (UInt32.ofNat 6 = 6) from rfl,
+      show (UInt32.ofNat 7 = 7) from rfl,
+      show (UInt32.ofNat 8 = 8) from rfl,
+      show (UInt32.ofNat 9 = 9) from rfl,
+      show (UInt32.ofNat 10 = 10) from rfl,
+      show (UInt32.ofNat 11 = 11) from rfl,
+      show (UInt32.ofNat 12 = 12) from rfl,
+      show (UInt32.ofNat 13 = 13) from rfl,
+      show (UInt32.ofNat 14 = 14) from rfl,
+      show (UInt32.ofNat 15 = 15) from rfl,
+      show (UInt32.ofNat 16 = 16) from rfl,
+      show (UInt32.ofNat 17 = 17) from rfl,
+      show (UInt32.ofNat 18 = 18) from rfl,
+      show (UInt32.ofNat 19 = 19) from rfl,
+      show (UInt32.ofNat 20 = 20) from rfl,
+      show (UInt32.ofNat 21 = 21) from rfl,
+      show (UInt32.ofNat 22 = 22) from rfl,
+      show (UInt32.ofNat 23 = 23) from rfl,
+      show (UInt32.ofNat 24 = 24) from rfl,
+      show (UInt32.ofNat 25 = 25) from rfl,
+      show (UInt32.ofNat 26 = 26) from rfl,
+      show (UInt32.ofNat 27 = 27) from rfl,
+      show (UInt32.ofNat 28 = 28) from rfl,
+      show (UInt32.ofNat 29 = 29) from rfl,
+      show (UInt32.ofNat 30 = 30) from rfl,
+      show (UInt32.ofNat 31 = 31) from rfl] at *; bv_decide))
 
-def boxCodes (xlo xhi ylo yhi : UInt32) : List UInt32 :=
-  (coords3.flatMap fun x => coords3.map fun y => (x, y)).filterMap fun (x, y) =>
-    if xlo ≤ x && x ≤ xhi && ylo ≤ y && y ≤ yhi then some (morton x y) else none
+set_option maxHeartbeats 4000000 in
+theorem bigmin_mem (xlo xhi ylo yhi zc : UInt32)
+    (hx : xlo ≤ xhi) (hy : ylo ≤ yhi) (hxb : xhi < 65536) (hyb : yhi < 65536)
+    (hlo : morton xlo ylo ≤ zc) (hhi : zc ≤ morton xhi yhi)
+    (hout : ¬ inBoxZ xlo xhi ylo yhi zc) :
+    inBoxZ xlo xhi ylo yhi (bigmin (morton xlo ylo) (morton xhi yhi) zc) := by zr_bv
 
-def bruteBigmin (xlo xhi ylo yhi zc : UInt32) : UInt32 :=
-  ((boxCodes xlo xhi ylo yhi).filter (zc ≤ ·)).foldl min 0xffffffff
+set_option maxHeartbeats 4000000 in
+theorem bigmin_ge (xlo xhi ylo yhi zc : UInt32)
+    (hx : xlo ≤ xhi) (hy : ylo ≤ yhi) (hxb : xhi < 65536) (hyb : yhi < 65536)
+    (hlo : morton xlo ylo ≤ zc) (hhi : zc ≤ morton xhi yhi)
+    (hout : ¬ inBoxZ xlo xhi ylo yhi zc) :
+    zc ≤ bigmin (morton xlo ylo) (morton xhi yhi) zc := by zr_bv
 
-def bruteLitmax (xlo xhi ylo yhi zc : UInt32) : UInt32 :=
-  ((boxCodes xlo xhi ylo yhi).filter (· ≤ zc)).foldl max 0
+set_option maxHeartbeats 4000000 in
+theorem bigmin_min (xlo xhi ylo yhi zc : UInt32)
+    (hx : xlo ≤ xhi) (hy : ylo ≤ yhi) (hxb : xhi < 65536) (hyb : yhi < 65536)
+    (hlo : morton xlo ylo ≤ zc) (hhi : zc ≤ morton xhi yhi)
+    (hout : ¬ inBoxZ xlo xhi ylo yhi zc)
+    (z' : UInt32) (hz'in : inBoxZ xlo xhi ylo yhi z') (hz'ge : zc ≤ z') :
+    bigmin (morton xlo ylo) (morton xhi yhi) zc ≤ z' := by zr_bv
 
-def checkW3 : Bool :=
-  coords3.all fun xlo => coords3.all fun xhi => coords3.all fun ylo => coords3.all fun yhi =>
-    !(xlo ≤ xhi && ylo ≤ yhi) ||
-    (List.range 64).all fun zcn =>
-      let zc := UInt32.ofNat zcn
-      let lo := morton xlo ylo
-      let hi := morton xhi yhi
-      !(lo ≤ zc && zc ≤ hi) || inBoxC xlo xhi ylo yhi zc ||
-      (bigmin lo hi zc == bruteBigmin xlo xhi ylo yhi zc &&
-       litmax lo hi zc == bruteLitmax xlo xhi ylo yhi zc)
+set_option maxHeartbeats 4000000 in
+theorem litmax_mem (xlo xhi ylo yhi zc : UInt32)
+    (hx : xlo ≤ xhi) (hy : ylo ≤ yhi) (hxb : xhi < 65536) (hyb : yhi < 65536)
+    (hlo : morton xlo ylo ≤ zc) (hhi : zc ≤ morton xhi yhi)
+    (hout : ¬ inBoxZ xlo xhi ylo yhi zc) :
+    inBoxZ xlo xhi ylo yhi (litmax (morton xlo ylo) (morton xhi yhi) zc) := by zr_bv
 
-/-- **The gate.** For every 3-bit box and every out-of-box cursor in `[lo, hi]`, `bigmin` is the least in-box
-    code `≥ zc` and `litmax` the greatest in-box code `≤ zc`. -/
-theorem zrange_exhaustive_w3 : checkW3 = true := by native_decide
+set_option maxHeartbeats 4000000 in
+theorem litmax_le (xlo xhi ylo yhi zc : UInt32)
+    (hx : xlo ≤ xhi) (hy : ylo ≤ yhi) (hxb : xhi < 65536) (hyb : yhi < 65536)
+    (hlo : morton xlo ylo ≤ zc) (hhi : zc ≤ morton xhi yhi)
+    (hout : ¬ inBoxZ xlo xhi ylo yhi zc) :
+    litmax (morton xlo ylo) (morton xhi yhi) zc ≤ zc := by zr_bv
+
+set_option maxHeartbeats 4000000 in
+theorem litmax_max (xlo xhi ylo yhi zc : UInt32)
+    (hx : xlo ≤ xhi) (hy : ylo ≤ yhi) (hxb : xhi < 65536) (hyb : yhi < 65536)
+    (hlo : morton xlo ylo ≤ zc) (hhi : zc ≤ morton xhi yhi)
+    (hout : ¬ inBoxZ xlo xhi ylo yhi zc)
+    (z' : UInt32) (hz'in : inBoxZ xlo xhi ylo yhi z') (hz'le : z' ≤ zc) :
+    z' ≤ litmax (morton xlo ylo) (morton xhi yhi) zc := by zr_bv
 
 /-! ## The C: a Trust-Lean MicroC loop that mirrors `bigStep`
 

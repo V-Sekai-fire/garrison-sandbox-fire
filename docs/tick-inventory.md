@@ -123,10 +123,12 @@ A viewer's AOI is a square, so in Morton order its cells are the span
 `[lo, hi]` reads those gaps. The Z-order range decomposition cuts them (Tropf &
 Herzog 1981): at a cursor that has left the square, BIGMIN is the next in-square
 code to seek to and LITMAX the last code before the gap. Both are specified in
-`server/lean/GarrisonZRange.lean`, checked exhaustively against brute force at 3
-bits a coordinate, and emitted as C (`server/src/z_range_gen.c`,
-`z_bigmin`/`z_litmax`) through Trust-Lean, the same proved path as the Morton
-kernels; `tools/zrange` and the `lean` CI job exercise the emitted C.
+`server/lean/GarrisonZRange.lean` and proved correct for every 16-bit coordinate
+by `bv_decide` (least/greatest in-box code on the right side of the cursor:
+membership, the bound and minimality), and emitted as C
+(`server/src/z_range_gen.c`, `z_bigmin`/`z_litmax`) through Trust-Lean, the same
+proved path as the Morton kernels; `tools/zrange` and the `lean` CI job exercise
+the emitted C.
 
 Success: conformance 25 of 25 with visibility sourced from the cell-space read
 (not memory); the per-viewer read bounded well under the tick; a leader-style

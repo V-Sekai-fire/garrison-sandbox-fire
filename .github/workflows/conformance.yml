@@ -288,16 +288,13 @@ jobs:
           path: out/lanes/
 
   # Gold, 1 of 2: the 200-player run in the clean box, recorded with tcpdump and cut into pieces of every
-  # 4th tick (tools/gold/ci.sh). planted hides 1 in 2,000 pairs.
+  # 4th tick (tools/gold/ci.sh), clean then planted in one job so the box is built once. planted hides 1 in
+  # 2,000 pairs.
   gold-capture:
     needs: tide-bot
     if: github.event_name != 'workflow_dispatch' || inputs.gold
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [clean, planted]
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
@@ -308,12 +305,22 @@ jobs:
           path: bot
       - name: Clean Ubuntu 24.04 box, install.sh, build.sh
         run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
-      - name: The captured run, cut into pieces
-        run: bash entry/tools/gold/ci.sh capture "$GITHUB_WORKSPACE/entry" 1 ${{ matrix.mode }}
+      - name: The clean run, cut into pieces
+        run: bash entry/tools/gold/ci.sh capture "$GITHUB_WORKSPACE/entry" 1 clean
       - if: always()
         uses: actions/upload-artifact@v6
         with:
-          name: gold-capture-${{ matrix.mode }}
+          name: gold-capture-clean
+          path: out/gold/
+      - name: The planted run, cut into pieces
+        if: always()
+        run: |
+          rm -rf out/gold
+          bash entry/tools/gold/ci.sh capture "$GITHUB_WORKSPACE/entry" 1 planted
+      - if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gold-capture-planted
           path: out/gold/
 
   # Gold, 2 of 2: every piece checked with vsrel (the flake's), and the verdict: clean must have no violation and

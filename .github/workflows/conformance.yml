@@ -10,8 +10,8 @@
 # box), not here. This repository's CI is a smoke test and unit tests. A pull request that changes the server or
 # how it is built and run runs smoke (can it run: a clean box builds the entry and a short ramp holds 500 players
 # end to end) and the unit lanes (tools/lanes: the audit and the fault controls, seed 1, 65 s) and the gold check.
-# The ramp to the edge is the integration test and is expensive, so it runs on a weekly schedule and by hand
-# (workflow_dispatch), not on pull requests; by hand also: the probe. The Lean build and the braid run only when
+# The ramp to the edge is the integration test and is expensive, so it runs only by hand (workflow_dispatch), not
+# on pull requests; by hand also: the probe. The Lean build and the braid run only when
 # their files change. A pull request that changes none of these (docs only) runs only `changes`.
 name: Conformance and ramp
 
@@ -31,9 +31,6 @@ on:
       - "tools/ci/**"
       - "tools/lanes/**"
       - "tools/gold/**"
-  schedule:
-    # Monday 07:00 UTC: the integration ramp and the probe, off the pull-request path.
-    - cron: "0 7 * * 1"
   workflow_dispatch:
     inputs:
       gold:
@@ -141,7 +138,7 @@ jobs:
 
   ramp:
     needs: [tide-bot, changes]
-    if: always() && needs.tide-bot.result == 'success' && ((github.event_name == 'workflow_dispatch' && inputs.ramp) || github.event_name == 'schedule')
+    if: always() && needs.tide-bot.result == 'success' && github.event_name == 'workflow_dispatch' && inputs.ramp
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

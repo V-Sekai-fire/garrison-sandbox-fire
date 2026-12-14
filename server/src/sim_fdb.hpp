@@ -80,6 +80,17 @@ class SimFdb : public IFdb {
 	bool read_block(uint32_t bl, std::string &out) override { return cat(tuple_key("block", bl), tuple_key("block", (int64_t)bl + 1), out); }
 	bool read_world(std::string &out) override { return cat(tuple_key("block"), netphys::store::strinc(tuple_key("block")), out); }
 	bool read_prows(std::string &out) override { return cat(tuple_key("prow"), netphys::store::strinc(tuple_key("prow")), out); }
+	bool commit_intents(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) override {
+		std::lock_guard<std::mutex> g(m_);
+		ver_++;
+		for (const auto &[mcell, intent] : sets) { uint32_t id; std::memcpy(&id, intent, 4); kv_[tuple_key2("intent", mcell, id)] = std::string((const char *)intent, 16); }
+		for (const auto &[mcell, id] : clears) kv_.erase(tuple_key2("intent", mcell, id));
+		commits++;
+		return true;
+	}
+	bool read_intents(uint32_t mlo, uint32_t mhi, std::string &out) override {
+		return cat(tuple_key("intent", mlo), tuple_key("intent", (int64_t)mhi + 1), out);
+	}
 
   private:
 	std::mutex m_;

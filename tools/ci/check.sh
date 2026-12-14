@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Start run.sh in the box and run upstream's tide-bot against it.
+# Start run.sh in the box and run upstream's tide-bot against it. GARRISON_NPROC (default 1) runs the
+# shared-nothing split (tick-inventory #30) so the ramp can measure the layer by processes.
 # Usage: check.sh <entry-dir> <seed> check|ramp  (ramp reads RAMP_ARGS)
 # Writes out/: the bot's report, the server log and the FDB trace events, kept
 # whether the run passes or fails.
@@ -10,7 +11,7 @@ GITHUB_STEP_SUMMARY=${GITHUB_STEP_SUMMARY:-/dev/null} # off CI, the summary goes
 mkdir -p out
 chmod +x bot/tide-bot
 # WORKDIR: the tree run.sh starts from inside the box (a paired probe also runs a base tree)
-"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED="$SEED" -e PORT=7000 -e GARRISON_FLAGS="${GARRISON_FLAGS:-}" -w "${WORKDIR:-/entry}" box bash ./run.sh >out/server.log 2>&1 &
+"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED="$SEED" -e PORT=7000 -e GARRISON_FLAGS="${GARRISON_FLAGS:-}" -e GARRISON_NPROC="${GARRISON_NPROC:-1}" -w "${WORKDIR:-/entry}" box bash ./run.sh >out/server.log 2>&1 &
 t0=$(date +%s)
 for i in $(seq 1 30); do
 	ss -uln | grep -q ':7000 ' && break

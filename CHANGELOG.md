@@ -7,6 +7,15 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The ramp can run the shared-nothing split (2026-12-14)
+
+The GHA ramp and `tools/ci/check.sh` thread `GARRISON_NPROC` (default 1), so
+the ramp can measure the shared-nothing split -- the layer by processes
+(tick-inventory #30, RFD66606-6010). It is the gate the step-10 territory read
+needs: the linear win (O(N/P) a process) only appears at more than one process,
+and the ramp ran only single-process before. Single-process (NPROC=1) is
+unchanged; the workflow gains an `nproc` input. No server change.
+
 ## A deterministic FDB emulation proves the no-time-travel commit rule (2026-12-14)
 
 RFD66606-6009's realtime rule -- do not allow slow commits, never time-travel

@@ -164,7 +164,7 @@ and grow only when a level passes 8 of 8 seeds):
 | axum (ws) + tower-http | The bridge: WebSocket `/ws` to UDP, static files | `crates/*/Cargo.toml` | In the tree | |
 | systemd unit, `tune-linux.sh`, `ops/bench` | Deployment and kernel tuning on the box | `ops/` | In the tree | |
 | Six primitives: MOVE, USE, LAYER (frozen); SCULPT, COMMAND, TRAIN (`0xA0`+) | The game's whole instruction set | DESIGN.md, 6001, 6003 | Planned | |
-| Remnant AI (server-side, same six primitives) | The rival Countess on the seeded jump route | 6001, 6003, 6004 | Planned | |
+| Host AI (server-side, same six primitives) | The rival Countess's army on the seeded jump route | 6001, 6003, 6004 | Planned | |
 | Deterministic role, ability and POI seeds | Same result from `(player_id, fortress_id, seed)` and `(zone, seed)` | 6001, 6003 | Planned | |
 
 ## Storage and simulation (FoundationDB path)
@@ -175,7 +175,7 @@ and grow only when a level passes 8 of 8 seeds):
 | One FDB transaction a block, blocks of one colour at one read version | The tick's changed rows; frames go out after the last commit. Every written key is also a read-conflict range, added before the writes, so two blocks of one colour that share a row conflict | 6003, round 1 L2 | In the tree (200 players; not measured above) | ✅ |
 | FDB C ABI (`fdb_c.h`, `libfdb_c`) | The host's only link to FDB, at the library's own maximum API version (800) | 6005, 6010, round 1 L3 | In the tree | ✅ |
 | fdbserver simulation | Deterministic local testing | 6005 | Planned | |
-| Rows: home, port, player, unit, terrain, remnant, POI | The world state, keyed `(zone, kind, ...)` | 6003 | Planned | |
+| Rows: home, port, player, unit, terrain, host, POI | The world state, keyed `(zone, kind, ...)` | 6003 | Planned | |
 | hidama-netphysd (`netphysd`, `libnetphys`) | The server: a FoundationDB layer on the challenge's UDP ports, with a FlowRV guest | 6003, 6005 | Upstream (hidama-netphysd) | |
 | hidama-flowrv | Deterministic RV64GC interpreter for guests; `IIoDriver` seam | 6005, 6010 | Upstream (vendored in hidama-netphysd) | ✅ |
 | hidama-island | Netphys layer (key inventory) | 6003 | Upstream (vendored in hidama-netphysd) | ✅ |

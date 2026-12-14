@@ -7,6 +7,21 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## SimFdb: the deterministic FoundationDB emulation as an IFdb driver (2026-12-14)
+
+The sim driver (RFD66606-6009) now implements the IFdb seam:
+server/src/sim_fdb.hpp keeps the world in an ordered std::map (tuple key order,
+so range reads match the real driver), versions every write, detects
+strict-serializable conflicts over a block's read+write ranges (the colouring's
+guard_cells), and drives the fault lanes from inject_every/no_retry -- a
+deterministic in-process FoundationDB with no libfdb_c, the FlowRV discipline
+applied to FDB in C++20. tools/spike/sim_fdb_iface_test.cpp drives it through
+an IFdb reference: a block and the per-player space round-trip, a same-colour
+overlap conflicts (planted disjoint guards do not), and the inject-fail lane
+fires. The header compiles in the lean CI job. Not wired into the server yet:
+the next step swaps SimFdb in behind a flag so the whole tick runs
+single-threaded under buggify, deterministic, no time-travel.
+
 ## An IFdb seam: the server's FoundationDB surface, driver-swappable (2026-12-14)
 
 Step toward a simulatable server (RFD66606-6009): the FoundationDB surface the

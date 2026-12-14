@@ -377,7 +377,7 @@ jobs:
             exit 0
           fi
           d=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
-          echo "lean=$(grep -qE '^(server/lean/|server/src/(morton2d|scan_run|z_range)_gen\.|tools/scan/|tools/zrange/|tools/aoi/|server/src/z_box_scan\.hpp$|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
+          echo "lean=$(grep -qE '^(server/lean/|server/src/(morton2d|scan_run|z_range)_gen\.|tools/scan/|tools/zrange/|tools/aoi/|tools/spike/|server/src/(z_box_scan|sim_fdb)\.hpp$|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "braid=$(grep -qE '^(tools/braid/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "server=$(grep -qE '^(server/|run\.sh$|build\.sh$|install\.sh$|setup\.sh$|flake\.(nix|lock)$|\.github/workflows/conformance\.yml$|tools/(ci|lanes|gold)/)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
 
@@ -445,7 +445,8 @@ jobs:
             "$RUNNER_TEMP/density_partition_test" plant
             c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/aoi/order_growth_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" -o "$RUNNER_TEMP/order_growth_test"
             "$RUNNER_TEMP/order_growth_test"
-            "$RUNNER_TEMP/order_growth_test" plant'
+            "$RUNNER_TEMP/order_growth_test" plant
+            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include -c tools/spike/sim_fdb_compile.cpp -o "$RUNNER_TEMP/sim_fdb_compile.o"'
 
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.

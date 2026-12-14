@@ -74,7 +74,7 @@ time, and the check must pass after each change.
 
 ## The body: ANNY-SOMA-X fitted to the style
 
-The four human models (the Countess, folk, the Remnant and her folk) share one
+The four human models (the Countess, folk, the Host and her folk) share one
 body: ANNY with the SOMA-X rig, fitted to Minions Art's style and skinned.
 
 - **ANNY** (naver/anny): the parametric human. The code is Apache-2.0 and the
@@ -109,8 +109,8 @@ Checks, written before the run:
 | --- | --- | --- | --- | --- | --- |
 | The Countess (or Count) | The player | Soft: the ANNY-SOMA-X body, face, hair; hard: armour, props; Lottie: sigil badge | Countess or Count; 5 roles (the role changes the body); 10 abilities (the badge) | idle, walk, use, ride (aboard a vehicle) | |
 | Folk | The garrison's people, mustered at a Port, rallied by COMMAND | Soft: the ANNY-SOMA-X body; hard: tools | TRAIN level (folk grow stronger) | idle, walk, use (cleanse, hold) | |
-| The Remnant | The rival AI Countess on the seeded jump route | As the Countess, from the same codec | One: fixed role and fixed ability | idle, walk, use (press), ride | |
-| Remnant folk | Her army: they march to the advance cell and press | As folk | One | idle, walk, use (press) | |
+| The Host | The rival AI Countess on the seeded jump route | As the Countess, from the same codec | One: fixed role and fixed ability | idle, walk, use (press), ride | |
+| Host folk | Her army: they march to the advance cell and press | As folk | One | idle, walk, use (press) | |
 
 ## Vehicles
 
@@ -133,7 +133,7 @@ animation, chosen from the 2D heading.
 | Forge | POI: +1 Resource a held tick | Hard | One | held, neglected, pressed | |
 | Mill | POI: +1 TRAIN level every N ticks | Hard | One | held, neglected, pressed | |
 | Well | POI: a free SCULPT while held | Hard | One | held, neglected, pressed | |
-| Tower | POI: the Remnant advances slower in a radius | Hard | One | held, neglected, pressed | |
+| Tower | POI: the Host advances slower in a radius | Hard | One | held, neglected, pressed | |
 
 ## Ground
 
@@ -148,7 +148,7 @@ animation, chosen from the 2D heading.
 | --- | --- | --- | --- |
 | Ability sigils | The permanent ability's badge | 10: Haul, Lard, Drum, Standard, Edge, Vigor, Shape, Veil, Mason, Grain | |
 | USE outcomes | Forge a Port, muster, stoke, cleanse, shape, forge a flyer | Re-themed by role (5) | |
-| The Remnant's route | The seeded jump route and its advance cell | One | |
+| The Host's route | The seeded jump route and its advance cell | One | |
 | HUD | Role, ability, Resource, held POI | One | |
 
 ## Sources: Minions Art's free asset packs
@@ -169,8 +169,8 @@ licence file. The Food pack was checked.
 | --- | --- | --- | --- | --- |
 | Dungeon Asset Pack (modular) | 2024-06 | Modular dungeon pieces | Fortress walls, Port stones, the Vault stratum | <https://www.patreon.com/posts/106367673> |
 | RPG Themed Asset Pack | 2022-04 | 31 RPG props | Folk tools, the Countess's props, the Forge | <https://www.patreon.com/posts/65777619> |
-| Halloween Asset Pack | 2021-10 | Skulls, gravestones, candles, weapons, lanterns, spellbook | The Remnant and her folk, the Shrine | <https://www.patreon.com/posts/57933348> |
-| Free Asset Pack - Halloween 2 | 2023-10 | More low-poly Halloween models | The Remnant and her folk | <https://www.patreon.com/posts/91590914> |
+| Halloween Asset Pack | 2021-10 | Skulls, gravestones, candles, weapons, lanterns, spellbook | The Host and her folk, the Shrine | <https://www.patreon.com/posts/57933348> |
+| Free Asset Pack - Halloween 2 | 2023-10 | More low-poly Halloween models | The Host and her folk | <https://www.patreon.com/posts/91590914> |
 | Free Nature Assets | 2019-09 | A handful of low-poly nature models | Shore and Canopy dressing | <https://www.patreon.com/posts/29930637> |
 | Free Asset Pack - Fall Nature | 2026-09 | 40+ trees, pinecones, mushrooms, leaves, pumpkins | Canopy and Hollow dressing | <https://www.patreon.com/minionsart/posts/168285387> |
 | Free Asset Pack - Food Themed Items | 2026-04 | 35+ food items and cutlery | The Mill, Resource icons | <https://www.patreon.com/posts/157185551> |
@@ -206,13 +206,13 @@ that needs it is current.
   section above).
 - [ ] Dungeon: the other pieces the fortress and the Port need.
 - [ ] RPG: the folk's tools and the Countess's props.
-- [ ] Halloween 1 and 2: the Remnant's props, and the Shrine.
+- [ ] Halloween 1 and 2: the Host's props, and the Shrine.
 - [ ] Nature and Fall Nature: dressing for the strata.
 - [ ] Food and Potions: the Mill, Resource icons and Magic-role props.
 
 ## Counts
 
-- 3D models: 13. These are the Countess, folk, the Remnant, Remnant folk, the
+- 3D models: 13. These are the Countess, folk, the Host, Host folk, the
   glider, the sky-ship, the fortress, the Port and the 5 POI.
 - Variants of the models: 2 forms and 5 roles for the Countess, TRAIN levels
   for folk, and TRAIN tiers for each vehicle.
@@ -232,7 +232,7 @@ that needs it is current.
   any heading.
 - [ ] Whether a TRAIN level or tier changes the model or only its badge.
 - [ ] Whether Count and Countess are one body set by facts or two.
-- [ ] How the Remnant looks different from a player: palette, model or both.
+- [ ] How the Host looks different from a player: palette, model or both.
 - [x] Her free packs are used under CC BY 4.0 with credit (the operator's
   yes, 2026-12-11).
 - [x] A pack model is a reference that is remade in SolidCraft, not a third

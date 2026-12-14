@@ -85,6 +85,20 @@ clean `ubuntu:24.04` container on a desk (`install.sh` 30 s, `build.sh` 16 s),
 `run.sh` pinned to 8 cores; not the official box. CI runs the same check after
 `install.sh` and `build.sh`.
 
+The capacity ramp (the official benchmark: add players until a step fails) is
+one script, `tools/ci/ramp.sh`, that a desk run and CI share. On a desk, after
+the build above, drive your own `run.sh` server with it:
+
+```sh
+PORT=7400 HOTSPOT_SEED=42 bash run.sh &
+bash tools/ci/ramp.sh target/release/tide-bot \
+  --port 7400 --seed 42 --terrain terrain.txt
+```
+
+CI's `tools/ci/check.sh` calls the same `ramp.sh` (with per-job `--start`,
+`--step`, `--max`). Run the ramp sparingly: it is the validation signal, not a
+per-change one.
+
 ### Generated files
 
 - `Cargo.lock`: written by cargo (the harness crates).

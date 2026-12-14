@@ -7,6 +7,19 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The intent-routing layer proved: FDB routes players to sim processes by position (2026-12-14)
+
+First verifiable slice of the N-dual-role build (docs/evidence
+proxy-territory): the intent-routing layer. tools/aoi/intent_route_test.cpp
+proves that when a transport process writes each received packet's intent to
+FDB keyed by the TERRITORY its position falls in (not its port or id), and each
+sim process reads its contiguous Morton-cell range, every intent reaches the
+one sim process owning the player's position -- 20000 intents from 16 ports to
+8 processes, 0 misrouted, one range read a process. Planted: keying by id-hash
+instead of position misroutes 17452 of 20000, caught. This is the legal
+userspace replacement for the forbidden reuseport eBPF steering: FDB routes by
+position. Deterministic, offline, no server change; the lean CI job runs it.
+
 ## The N-dual-role multi-process architecture, decided on the latency evidence (2026-12-14)
 
 docs/evidence/2026-12-14-proxy-territory-latency.md records the multi-process

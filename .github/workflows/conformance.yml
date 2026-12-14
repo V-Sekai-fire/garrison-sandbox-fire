@@ -377,7 +377,7 @@ jobs:
             exit 0
           fi
           d=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
-          echo "lean=$(grep -qE '^(server/lean/|server/src/(morton2d|scan_run|z_range)_gen\.|tools/scan/|tools/zrange/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
+          echo "lean=$(grep -qE '^(server/lean/|server/src/(morton2d|scan_run|z_range)_gen\.|tools/scan/|tools/zrange/|tools/aoi/|server/src/z_box_scan\.hpp$|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "braid=$(grep -qE '^(tools/braid/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "server=$(grep -qE '^(server/|run\.sh$|build\.sh$|install\.sh$|setup\.sh$|flake\.(nix|lock)$|\.github/workflows/conformance\.yml$|tools/(ci|lanes|gold)/)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
 
@@ -419,7 +419,12 @@ jobs:
             "$RUNNER_TEMP/scan_run_test" "$RUNNER_TEMP/scan_vectors.txt" plant
             cc -std=c11 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/zrange/z_range_test.c server/src/z_range_gen.c server/src/morton2d_gen.c -o "$RUNNER_TEMP/z_range_test"
             "$RUNNER_TEMP/z_range_test"
-            "$RUNNER_TEMP/z_range_test" plant'
+            "$RUNNER_TEMP/z_range_test" plant
+            cc -std=c11 -O2 -Wall -Werror -fsanitize=address,undefined -c server/src/morton2d_gen.c -o "$RUNNER_TEMP/m.o"
+            cc -std=c11 -O2 -Wall -Werror -fsanitize=address,undefined -c server/src/z_range_gen.c -o "$RUNNER_TEMP/z.o"
+            c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/aoi/z_box_scan_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" -o "$RUNNER_TEMP/z_box_scan_test"
+            "$RUNNER_TEMP/z_box_scan_test"
+            "$RUNNER_TEMP/z_box_scan_test" plant'
 
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.

@@ -7,6 +7,31 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The halo box as its exact Morton runs: the proved BIGMIN wired (2026-12-14)
+
+The concentric-halo AOI read (`tools/aoi`, RFD66606-6010) reads a viewer's
+neighbourhood as Morton-interval boxes, the outer ring a CSG difference (outer
+box minus inner box) split over Morton nodes (`tools/aoi/ring.part`): a node
+inside the outer box and clear of the inner is one Morton interval.
+RFD66606-6010 deferred the exact decomposition ("the z-range decomposition
+(BIGMIN/LITMAX) is not formalised here") and read the smallest enclosing aligned
+quadtree cell instead, over-reading the corners.
+
+That decomposition is now proved and wired. `server/src/z_box_scan.hpp` turns a
+box `[xlo, xhi] x [ylo, yhi]` (square or not) into its maximal runs of
+consecutive in-box Morton codes: the gap-skip jumps each run of out-of-box codes
+with `z_bigmin` (proved for every 16-bit box, `server/lean/GarrisonZRange.lean`,
+`server/src/z_range_gen.c`), so a box or a ring is read as its exact intervals,
+no corner over-read. This is the node-to-interval emitter the CSG halo split
+needs, the piece RFD66606-6010 was missing.
+
+Falsifiable: `tools/aoi/z_box_scan_test.cpp` checks that for every 3-bit box
+(square and non-square) the scan (single- and double-keyed cells) and the
+interval decomposition visit exactly the box's in-box codes, each once, with a
+planted lane that must be caught; the lean CI job builds and runs it beside the
+z-range test. No server behaviour changes here: the primitive is the read plan
+for the step-10 halo read that stacks on top.
+
 ## Z-order range decomposition (BIGMIN/LITMAX), formalised (2026-12-14)
 
 The AOI read (step 10b, docs/tick-inventory.md) scans the Morton-sorted world

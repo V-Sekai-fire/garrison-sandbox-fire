@@ -7,6 +7,25 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The serializable-sim cheat code: verify the coupled N-dual-role protocol deterministically (2026-12-14)
+
+The cheat code for verifying the coupled multi-process rewrite: FoundationDB's
+serializable deterministic simulation, applied to the N-dual-role protocol.
+tools/aoi/territory_mp_model_test.cpp runs N logical processes against one
+serializable in-memory store in a single deterministic loop, so the whole
+coupled design (territorial sim ownership, intent routing, the coarse
+territory+halo read, one row a player) is checked without a real cluster -- the
+change that could not be verified as isolated slices on a real ramp
+(territorial read needs territorial ownership needs cross-process send needs
+the barrier drop, all at once). Over 8 processes, 4000 players, 60 ticks of a
+moving crowd it proves: every player is simulated by exactly one process (its
+Morton territory owner, no double or missed sim); every player's owner covers
+its full 150-unit AOI from its territory + 160-unit halo; the store holds one
+coherent row a player. Planted: a halo smaller than the AOI leaves edge
+neighbours outside the owner's read, caught (171827 misses). This is the
+deterministic oracle the server rewrite is validated against. Offline, no
+server change; the lean CI job runs it.
+
 ## Remove the Godot client, to revisit later (2026-12-14)
 
 Remove the Godot client (client/): the project, scenes and scripts (main,

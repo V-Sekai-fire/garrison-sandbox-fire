@@ -220,7 +220,8 @@
     {
       packages.${system} = { inherit foundationdb godot godotWebTemplate godotVrm godetteVrm vsrel flowrv lean leanSeed; vsrel-guest = vsrelGuest; };
       # install.sh realises this shell once as root and writes its environment
-      # for build.sh and run.sh: g++ (the stdenv's), FoundationDB 8.0.1's client
+      # for build.sh and run.sh: g++ (the stdenv's), ninja (build.sh drives
+      # a build.ninja), FoundationDB 8.0.1's client
       # library and headers, fdbserver/fdbcli for run.sh's own cluster, and vsrel
       # (vsrel_to_json, vkrc, vkr_native; VSREL_GUEST names the RV64gc guest ELF,
       # which vkr_flowrv runs on FlowRV).
@@ -240,7 +241,7 @@
       };
       default = pkgs.mkShell {
         name = "garrison-devshell";
-        packages = [ foundationdb godot vsrel flowrv ];
+        packages = [ foundationdb godot vsrel flowrv pkgs.ninja ];
         VSREL_GUEST = "${vsrelGuest}/lib/vkr_guest.elf";
         SLANG_INCLUDE = "${slangInclude}/include";
         GODOT_WEB_TEMPLATE = godotWebTemplate;

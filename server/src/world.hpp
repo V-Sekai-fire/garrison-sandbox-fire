@@ -61,7 +61,7 @@ class World : public NetHandler {
 	// reach: how far (in 25-unit cells) one player's tick may write; blocks
 	// closer than that get different colours. plant: every block also writes one
 	// shared row (the planted lane: FDB must refuse same-colour blocks).
-	World(uint64_t seed, TerrainMap map, Udp &udp, FdbLayer &fdb, TickPool &pool, int blocks, int reach, bool plant);
+	World(uint64_t seed, TerrainMap map, Udp &udp, IFdb &fdb, TickPool &pool, int blocks, int reach, bool plant);
 	void on_open(Session *s) override;
 	bool on_msg(Session *s, const CMsg &m) override;
 	void on_close(Session *s) override;
@@ -139,7 +139,7 @@ class World : public NetHandler {
 
   private:
 	Udp &udp_;
-	FdbLayer &fdb_;
+	IFdb &fdb_;
 	TickPool &pool_;
 	int blocks_, reach_;
 	int64_t colour_rv_ = -1;

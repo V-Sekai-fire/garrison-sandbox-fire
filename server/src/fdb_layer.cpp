@@ -502,7 +502,16 @@ int64_t FdbLayer::safe_read_version() {
 		fdb_future_destroy(fs[p]);
 	}
 	fdb_transaction_destroy(tr);
-	return (ok && mn != INT64_MAX) ? mn : -1;
+	if (!ok || mn == INT64_MAX) return -1;
+	// Borrow FoundationDB's read-version discipline (fdbclient/NativeAPI: lastReceivedVersion, waitForVersion):
+	// a read version is MONOTONIC non-decreasing. If the cross-process min went backward (a peer lagged or its
+	// cver dropped), reading at it would time-travel the world backward -- incoherent. Clamp to the last version
+	// used, so the snapshot only ever advances; the clamp also keeps the version recent, inside the storage MVCC
+	// window, avoiding transaction_too_old (reading too far back). Forward travel cannot happen: cver is a committed
+	// version, never a future one.
+	if (mn < last_srv_) { rv_backward++; mn = last_srv_; }
+	last_srv_ = mn;
+	return mn;
 }
 
 bool FdbLayer::read_prows(std::string &out) {

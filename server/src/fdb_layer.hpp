@@ -93,6 +93,7 @@ class IFdb {
 	// that missed commit_timeout_ms (also in gave_up). A timed-out commit can still land, so the block's next commit
 	// may conflict once (1020) per timeout.
 	std::atomic<uint64_t> retries{0}, gave_up{0}, injected{0}, timeouts{0};
+	std::atomic<uint64_t> rv_backward{0}; // times the cross-process safe read version tried to go backward (clamped; no time-travel)
 	int inject_every = 0;           // gold lane: fail every Nth commit attempt (1020)
 	bool no_retry = false;          // never retry a failed commit
 	int64_t commit_timeout_ms = 40; // a tick's transaction (retries included) must land inside this
@@ -122,6 +123,7 @@ class FdbLayer : public IFdb {
 	bool finish(BlockTxn &b) override;
 	bool timed_wait(struct FDB_future *f); // fdb_c-specific latency gate, internal to the real driver
 	int64_t safe_read_version(); // the min committed version across processes (consistent snapshot, no barrier)
+	int64_t last_srv_ = 0; // the last safe read version used; the read version never goes backward (FDB's lastReceivedVersion)
 	bool read_block(uint32_t b, std::string &out) override;
 	bool read_world(std::string &out) override;
 	bool read_prows(std::string &out) override;

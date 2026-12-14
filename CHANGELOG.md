@@ -38,7 +38,7 @@ flow-hash spreads connections unevenly across processes (online 304 / 55 / 20 /
 99.6% (near fail 288/25651) because reading last tick's world without a barrier
 misses some cross-process boundary crossings. So this is progress, not a pass:
 the linear design needs viewers partitioned by Morton territory (the proved
-#114 read, each process views its territory + halo read from FDB at a
+PR #114 read, each process views its territory + halo read from FDB at a
 consistent version), not kernel flow-hash, and a stable per-tick read version
 to restore 100% visibility. Not merged: it carries a visibility regression
 until the territory read lands.

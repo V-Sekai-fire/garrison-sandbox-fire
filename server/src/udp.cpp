@@ -83,7 +83,7 @@ uint64_t Udp::cookie(const sockaddr_in6 &a, uint64_t nonce, uint64_t ep) const {
 	return mix(h ^ ep);
 }
 
-bool Udp::start(const char *bind, uint16_t port, int nports) {
+bool Udp::start(const char *bind, uint16_t port, int nports, bool reuseport) {
 	std::random_device rd;
 	secret_[0] = ((uint64_t)rd() << 32) | rd();
 	secret_[1] = ((uint64_t)rd() << 32) | rd();
@@ -94,6 +94,12 @@ bool Udp::start(const char *bind, uint16_t port, int nports) {
 		if (s < 0) return false;
 		int v6only = 0; // IPv4 and IPv6 on one socket
 		setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, &v6only, sizeof v6only);
+		if (reuseport) { // the shared-nothing split (RFD66606-6010): every process binds all 16 ports, the kernel
+			// hashes each client's flow (its source) to one process, sticky for a fixed process set, so a client's
+			// packets never split across processes and every port is served by every process -- no proxy, no hop.
+			int one = 1;
+			setsockopt(s, SOL_SOCKET, SO_REUSEPORT, &one, sizeof one);
+		}
 		sockaddr_in6 a{};
 		a.sin6_family = AF_INET6;
 		a.sin6_port = htons((uint16_t)(port + i));

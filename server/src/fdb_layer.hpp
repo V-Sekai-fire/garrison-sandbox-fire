@@ -52,9 +52,11 @@ class BlockTxn {
 
   private:
 	friend class FdbLayer;
+	friend class SimFdb;
 	std::vector<Op> ops_;
 	std::vector<std::pair<std::string, std::string>> ranges_; // read+write conflict ranges
 	FDB_transaction *tr_ = nullptr;
+	int64_t rv_ = 0; // the read version a non-fdb_c driver (SimFdb) commits at
 	FDB_future *f_ = nullptr;
 	int attempts_ = 0;
 };

@@ -7,6 +7,21 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The D=1 fixed-delay ack fits the gate with headroom (2026-12-14)
+
+The gating number for the Age-of-Empires fixed-delay lockstep: a fixed input
+delay of D=1 tick keeps the MOVE/USE ack inside the gate (p95<100, p99<150 ms).
+tools/aoi/delay_budget_test.cpp accounts the cross-territory ack pipeline over
+a tick of arrival phases (transport writes the intent to FDB ~2.5 ms, scheduled
+for sim tick T+D, territory sim runs in its tick, transport reads the row ~2.5
+ms and sends): D=1 ack p50 31, p95 53.5, p99 55.5 ms. D=1 is not an extra tick
+-- it is today's wait-to-next-boundary made deterministic and agreed across
+processes, so it adds only the ~5 ms of two colocated hops over current
+latency. Planted D=2 adds a real extra tick and busts p95 (103.5 ms), caught.
+The whole cross-process scheme costs ~5 ms over single-process, not a tick,
+correcting an earlier pessimistic estimate. Deterministic, offline, no server
+change; the lean CI job runs it.
+
 ## The intent-routing layer proved: FDB routes players to sim processes by position (2026-12-14)
 
 First verifiable slice of the N-dual-role build (docs/evidence

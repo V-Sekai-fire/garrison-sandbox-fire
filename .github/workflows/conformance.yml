@@ -6,8 +6,8 @@
 #   fuzz       the audit stays clean under FDB's buggify (lane fuzz);
 #   invariant  a normal run is conformant and the audit's invariants hold: no lost, stale or split player (the lane
 #              tools/lanes names control).
-# A pull request that changes the server or how it is built and run also runs the official conformance check (200
-# players, 120 s) on round 2's 8 crowd classes (gate); the lanes check seed 1 for 65 s.
+# The invariant lane runs harder than the official conformance (300 players, 120 s, the hardest crowd class, seed 2,
+# plus the audit every 20 ticks); the control and fuzz lanes run seed 1, 65 s.
 # The ramp runs on such a pull request too, up to 40,000 to see the most it holds, and passes at par: the last winning
 # entry's ramp on this runner (6,000; the server and the bots share one 4-vCPU runner). The Lean build and the braid run only when
 # their files change. A pull request that changes none of these (docs only) runs only `changes`; a push to
@@ -229,6 +229,11 @@ jobs:
         include:
           - name: invariant
             lanes: control
+            # Harder than the official conformance: the hardest crowd class
+            # (seed 2, the compound x and y split corner), 300 players, 120 s.
+            seed: 2
+            count: 300
+            secs: 120
           - name: fuzz
             lanes: fuzz
           - name: control
@@ -246,6 +251,9 @@ jobs:
       - name: The fault lane
         env:
           LANES: ${{ matrix.lanes }}
+          SEED: ${{ matrix.seed || '1' }}
+          COUNT: ${{ matrix.count || '200' }}
+          SECS: ${{ matrix.secs || '65' }}
         run: chmod +x bot/tide-bot && bash entry/tools/lanes/lanes.sh entry bot/tide-bot
       - if: always()
         uses: actions/upload-artifact@v6
@@ -339,35 +347,6 @@ jobs:
           echo "lean=$(grep -qE '^(server/lean/|server/src/(morton2d|scan_run)_gen\.|tools/scan/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "braid=$(grep -qE '^(tools/braid/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "server=$(grep -qE '^(server/|run\.sh$|build\.sh$|install\.sh$|setup\.sh$|flake\.(nix|lock)$|\.github/workflows/conformance\.yml$|tools/(ci|lanes|gold)/)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
-
-  # The official conformance check (200 players, 120 s) on round 2's 8 crowd classes, on pull requests that change
-  # the server or how it is built and run; the lanes above run seed 1 only, 65 s.
-  gate:
-    needs: [tide-bot, changes]
-    if: github.event_name == 'pull_request' && needs.changes.outputs.server == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      fail-fast: false
-      matrix:
-        seed: [3, 6, 106, 44, 1, 28, 19, 2]
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          path: entry
-      - uses: actions/download-artifact@v7
-        with:
-          name: tide-bot
-          path: bot
-      - name: Clean Ubuntu 24.04 box, install.sh, build.sh
-        run: bash entry/tools/ci/box.sh "$GITHUB_WORKSPACE/entry"
-      - name: run.sh and the conformance check (200 players, 120 s)
-        run: bash entry/tools/ci/check.sh "$GITHUB_WORKSPACE/entry" "${{ matrix.seed }}" check
-      - if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: gate-seed-${{ matrix.seed }}
-          path: out/
 
   # The Morton kernels from Lean (server/lean): Trust-Lean and Mathlib's sources seeded from the flake (no clone),
   # Mathlib's prebuilt files from its cache, every theorem checked, and the C regenerated through Trust-Lean's

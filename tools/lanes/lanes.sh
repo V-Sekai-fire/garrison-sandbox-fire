@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# The fault lanes. Each runs the minimal valid check (200 players, 65 s, seed 1)
-# against run.sh in the CI box (tools/ci/box.sh), with the audit every 20 ticks.
+# The fault lanes. Each runs the valid check against run.sh in the CI box
+# (tools/ci/box.sh), with the audit every 20 ticks. The load defaults to the
+# official conformance (200 players, 65 s, seed 1); SEED, COUNT and SECS raise
+# it (the invariant lane in CI runs the hardest crowd class harder than official).
 # Usage: lanes.sh <entry-dir> <tide-bot>   (LANES="gold fuzz" runs a subset;
 #        DOCKER=podman on a desk without docker; TASKSET="taskset -c 8-15" pins the bots)
 # Writes out/lanes/: each lane's server and bot logs, and summary.txt.
@@ -13,6 +15,7 @@
 set -uo pipefail
 ENTRY=$(cd "$1" && pwd) BOT=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 DOCKER=${DOCKER:-docker} LANES=${LANES:-control gold fuzz planted release split unflushed} TASKSET=${TASKSET:-}
+SEED=${SEED:-1} COUNT=${COUNT:-200} SECS=${SECS:-65}
 OUT=out/lanes
 mkdir -p "$OUT"
 fail=0
@@ -21,11 +24,11 @@ lane() { # name, server flags, rule
 	local name=$1 flags=$2 rule=$3
 	case " $LANES " in *" $name "*) ;; *) return ;; esac
 	"$DOCKER" exec -u 0 box bash -c 'pkill -x garrison-server; pkill -x fdbserver; sleep 1; rm -rf /tmp/garrison-fdb.* /dev/shm/garrison-fdb.*'
-	"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED=1 -e PORT=7000 \
+	"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED="$SEED" -e PORT=7000 \
 		-e GARRISON_FLAGS="--threads 4 --audit 20 $flags" -w /entry box bash ./run.sh >"$OUT/server-$name.log" 2>&1 &
 	for _ in $(seq 1 40); do ss -uln | grep -q ':7000 ' && break; sleep 1; done
-	$TASKSET "$BOT" --port 7000 --seed 1 --bot-seed 1 --transport udp --terrain "$ENTRY/terrain.txt" \
-		--mode check --count 200 --secs 65 >"$OUT/bot-$name.log" 2>&1
+	$TASKSET "$BOT" --port 7000 --seed "$SEED" --bot-seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" \
+		--mode check --count "$COUNT" --secs "$SECS" >"$OUT/bot-$name.log" 2>&1
 	local v x last
 	v=$(grep -oE "NOT CONFORMANT|CONFORMANT" "$OUT/bot-$name.log" | head -1)
 	x=$(grep -cE "FAIL +(positions exact|movement exact|move acks|USE balances exact|layer switches|terrain respected)" "$OUT/bot-$name.log")

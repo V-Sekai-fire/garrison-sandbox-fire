@@ -7,6 +7,22 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Reading the multi-process collapse against FoundationDB's rules (2026-12-14)
+
+Studied FoundationDB 8.0.1's Developer Guide (conflict ranges, snapshot reads)
+and Known Limitations against the multi-process ramp
+(docs/evidence/2026-12-14-fdb-multiprocess-conflicts.md). The collapse (every
+process above proc 0 churns its connections to zero, frozen colour-conflicts,
+rising timeouts) reads as the per-player commit path under contention: FDB's
+rule that a timed-out commit may still land makes the next commit conflict
+(1020), so a 40 ms commit timeout on an oversubscribed box becomes a timeout ->
+maybe-land -> conflict spiral the losing process never escapes. Not the AOI
+read (proved linear, in main) nor the barrier alone (PR 116 did not move it off
+0). Levers to try, each gated on the ramp with P <= cores: do not
+oversubscribe, a larger/absent per-commit timeout on the publish, snapshot
+reads and atomic ops to shrink conflict ranges, the committed_max read-version
+chain, and the PR 118 client trace for the exact error codes.
+
 ## The order of growth proved: territory read O(N/P), whole-world O(N^2) (2026-12-14)
 
 RFD66606-6010. Scaling the world and the process count together (P = 4^k, each

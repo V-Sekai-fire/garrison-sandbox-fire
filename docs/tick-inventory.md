@@ -118,6 +118,16 @@ Garrison's bespoke `tuple_key`:
   c reads one `getRange` over the cells its AOI covers (a contiguous key range,
   because the cell is fixed-width big-endian), at `committed_max`.
 
+A viewer's AOI is a square, so in Morton order its cells are the span
+`[lo, hi]` with gaps where the Z-curve leaves the square; one `getRange` over
+`[lo, hi]` reads those gaps. The Z-order range decomposition cuts them (Tropf &
+Herzog 1981): at a cursor that has left the square, BIGMIN is the next in-square
+code to seek to and LITMAX the last code before the gap. Both are specified in
+`server/lean/GarrisonZRange.lean`, checked exhaustively against brute force at 3
+bits a coordinate, and emitted as C (`server/src/z_range_gen.c`,
+`z_bigmin`/`z_litmax`) through Trust-Lean, the same proved path as the Morton
+kernels; `tools/zrange` and the `lean` CI job exercise the emitted C.
+
 Success: conformance 25 of 25 with visibility sourced from the cell-space read
 (not memory); the per-viewer read bounded well under the tick; a leader-style
 write of only changed rows. Measured against 10a's whole-world read and today's

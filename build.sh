@@ -20,7 +20,7 @@ USE_AVX=${USE_AVX:-1} USE_AVX512F=${USE_AVX512F:-0} SIMD=""
 [ "$USE_AVX" = 1 ] && SIMD="-mavx2 -mbmi2 -mpopcnt"
 [ "$USE_AVX512F" = 1 ] && SIMD="$SIMD -mavx512f -mavx512bw"
 # -g and frame pointers: symbols and stacks for bpftrace/perf profiling (about 1% cost).
-# morton2d_gen.c and scan_run_gen.c are generated from Lean (server/lean, Trust-Lean): compiled as C11, as proved.
+# morton2d_gen.c, scan_run_gen.c, row_gen.c and z_range_gen.c are generated from Lean (server/lean, Trust-Lean): compiled as C11, as proved.
 CFLAGS="-std=c11 -O2 $SIMD -g -fno-omit-frame-pointer -Wall -Werror"
 CXXFLAGS="-std=c++20 -O2 $SIMD -g -fno-omit-frame-pointer -ffp-contract=off -Wall -Ithird_party/hidama-logic-store/include"
 # A build.ninja: one object a source (parallel), then one link. Ninja skips a step whose inputs did not change.
@@ -38,7 +38,7 @@ CXXFLAGS="-std=c++20 -O2 $SIMD -g -fno-omit-frame-pointer -ffp-contract=off -Wal
 	echo "rule link"
 	echo "  command = c++ \$cxxflags -o \$out \$in -lfdb_c -lpthread"
 	objs=""
-	for c in server/src/morton2d_gen.c server/src/scan_run_gen.c server/src/row_gen.c; do
+	for c in server/src/morton2d_gen.c server/src/scan_run_gen.c server/src/row_gen.c server/src/z_range_gen.c; do
 		o="build/$(basename "${c%.c}").o"; objs="$objs $o"
 		echo "build $o: cc $c"
 	done

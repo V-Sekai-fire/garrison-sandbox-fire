@@ -7,6 +7,20 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The order of growth proved: territory read O(N/P), whole-world O(N^2) (2026-12-14)
+
+RFD66606-6010. Scaling the world and the process count together (P = 4^k, each
+a 32-cell aligned territory, world side 2^k*32),
+`tools/aoi/order_growth_test.cpp` counts the per-tick read cells by the proved
+gap-skip intervals. The territory read (each process reads its territory + the
+160-unit halo) costs 1.485 cells per world entity, FLAT across P = 4..256 --
+O(N/P) a process, O(N) total, the order the leaders' 22,000 need. The planted
+whole-world read (today's `read_union`: every process reads all N) costs 4, 16,
+64, 256 per entity -- O(N*P) ~ O(N^2), caught as super-linear. So the territory
+read is not a constant-factor saving but a change of order; it is what lets the
+FDB layer scale by processes. Offline and deterministic (the `tools/aoi`
+sim-first rule), no server change; the lean CI job runs it.
+
 ## The density-weighted partition balances the crowd (2026-12-14)
 
 RFD66606-6010 spike 004. The world is fine aligned cells (one Morton run each);

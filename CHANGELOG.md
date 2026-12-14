@@ -7,6 +7,21 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## RFD66606-6010 updated with the multi-process measurements (2026-12-14)
+
+RFD66606-6010 updated with the 2026-12-14 measurements. The z-range
+decomposition it had deferred ("not formalised here", read the enclosing cell)
+is now proved and merged, so the proofs section records the exact interval read
+(1.7% of the enclosing-cell fallback in sim). The problem section records the
+ramp findings: the two-phase barrier held the multi-process ramp at 0 (blocks
+linear scaling); removing it and reading a shared min-committed-version
+snapshot (clamped monotonic, FDB's lastReceivedVersion discipline) keeps 100%
+visibility without a barrier; SO_REUSEPORT balances flows not space, so a
+per-process AOI filter needs Morton-territory assignment (14.9% of the world)
+not flow-hash (105.7%). Spikes 003 and 004 are marked proved-in-sim, and the
+halo-duplication unknown is answered in sim (under 1.5x at 64 processes);
+on-box measurement stays pending.
+
 ## The ramp can run the shared-nothing split (2026-12-14)
 
 The GHA ramp and `tools/ci/check.sh` thread `GARRISON_NPROC` (default 1), so

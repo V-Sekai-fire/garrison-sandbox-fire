@@ -57,6 +57,9 @@ on:
         description: BPF-profile the server at each ramp step (a probe also gets flamegraphs, base, candidate and their difference)
         type: boolean
         default: false
+      nproc:
+        description: "the shared-nothing split: run.sh starts this many game-server processes against one FDB cluster (1 = the official single-process run)"
+        default: "1"
       start:
         description: ramp first step (players)
         default: "2000"
@@ -158,6 +161,7 @@ jobs:
           RAMP_ARGS: --start ${{ inputs.start || '2000' }} --step ${{ inputs.step || '2000' }} --max ${{ inputs.max || '9500' }}
           PAR: ${{ inputs.par || '9000' }}
           PROFILE: ${{ inputs.profile }}
+          GARRISON_NPROC: ${{ inputs.nproc || '1' }}
         run: bash entry/tools/ci/check.sh "$GITHUB_WORKSPACE/entry" 42 ramp
       - if: always()
         uses: actions/upload-artifact@v6

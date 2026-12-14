@@ -462,6 +462,9 @@ jobs:
             c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined tools/aoi/delay_budget_test.cpp -o "$RUNNER_TEMP/delay_budget_test"
             "$RUNNER_TEMP/delay_budget_test"
             "$RUNNER_TEMP/delay_budget_test" plant
+            c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/aoi/ghost_predict_test.cpp -o "$RUNNER_TEMP/ghost_predict_test"
+            "$RUNNER_TEMP/ghost_predict_test"
+            "$RUNNER_TEMP/ghost_predict_test" plant
             c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include -c tools/spike/sim_fdb_compile.cpp -o "$RUNNER_TEMP/sim_fdb_compile.o"'
 
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the

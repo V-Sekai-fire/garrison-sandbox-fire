@@ -471,11 +471,47 @@ void FdbLayer::set_read_bar(int proc, uint32_t tick) {
 	fdb_transaction_destroy(tr);
 }
 
+int64_t FdbLayer::safe_read_version() {
+	// The min committed version across the processes: the newest version every process has reached, so a read at it
+	// sees a globally-consistent snapshot (each peer's last-committed rows, coherent). No barrier, one small read.
+	if (nproc <= 1) return -1;
+	FDBTransaction *tr;
+	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return -1;
+	set_timeout(tr, 1000);
+	// Launch every peer's cver get before waiting on any (async, overlapped -- the coroutine pattern over fdb_c
+	// futures), so the whole read costs about one round trip, not one a process.
+	std::vector<FDBFuture *> fs(nproc);
+	for (int p = 0; p < nproc; p++) {
+		std::string ck = tuple_key("cver", p);
+		fs[p] = fdb_transaction_get(tr, (const uint8_t *)ck.data(), (int)ck.size(), 0);
+	}
+	int64_t mn = INT64_MAX;
+	bool ok = true;
+	for (int p = 0; p < nproc; p++) {
+		wait(fs[p]);
+		const uint8_t *val;
+		int len = 0;
+		fdb_bool_t present = 0;
+		if (fdb_future_get_value(fs[p], &present, &val, &len) || !present || len < 8) ok = false;
+		else {
+			int64_t cv;
+			std::memcpy(&cv, val, 8);
+			if (cv <= 0) ok = false;
+			else mn = std::min(mn, cv);
+		}
+		fdb_future_destroy(fs[p]);
+	}
+	fdb_transaction_destroy(tr);
+	return (ok && mn != INT64_MAX) ? mn : -1;
+}
+
 bool FdbLayer::read_prows(std::string &out) {
 	std::string lo = tuple_key("prow"), hi = netphys::store::strinc(lo); // the whole per-player row subspace
+	int64_t srv = safe_read_version(); // the cross-process consistent snapshot (<=0 falls back to the latest version)
 	FDBTransaction *tr;
 	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return false;
 	set_timeout(tr, 5000);
+	if (srv > 0) fdb_transaction_set_read_version(tr, srv); // all processes read the same snapshot, no barrier
 	bool ok = false;
 	for (int attempt = 0; attempt < 20; attempt++) {
 		out.clear();
@@ -521,6 +557,14 @@ bool FdbLayer::commit_prows(int proc, uint32_t tick, const std::vector<std::pair
 			fdb_transaction_clear(tr, (const uint8_t *)k.data(), (int)k.size());
 		}
 		fdb_transaction_set(tr, (const uint8_t *)bk.data(), (int)bk.size(), (const uint8_t *)&tick, 4);
+		// Publish this process's committed version (last tick's; this tick's is not known until after commit) so
+		// peers can read a globally-consistent snapshot without a barrier (RFD66606-6009: read last tick's committed
+		// world). Written in the commit txn, so it lands atomically with this tick's rows.
+		{
+			std::string ck = tuple_key("cver", proc);
+			int64_t cv = committed_max; // -1 before the first commit; read_prows treats <=0 as "no safe version yet"
+			fdb_transaction_set(tr, (const uint8_t *)ck.data(), (int)ck.size(), (const uint8_t *)&cv, 8);
+		}
 		FDBFuture *f = fdb_transaction_commit(tr);
 		wait(f);
 		fdb_error_t e = fdb_future_get_error(f);

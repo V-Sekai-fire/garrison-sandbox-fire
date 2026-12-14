@@ -7,6 +7,24 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## A non-blocking consistent read: visibility back to 100% without the barrier (2026-12-14)
+
+Fixing the visibility regression the barrier removal caused, without a barrier
+(RFD66606-6009). Each process publishes its committed version (cver/proc,
+written atomically with its tick's rows); read_prows reads the min across
+processes and sets the read transaction's read version to it
+(fdb_transaction_set_read_version), so every process reads one
+globally-consistent snapshot a tick behind -- no wait, no blocking. The peer
+cver reads are launched concurrently and drained (async over fdb_c futures, the
+coroutine pattern), about one round trip. Measured on the local multi-process
+ramp (16 cores, fd raised, seed 42): visibility returns to 100.000% (was 99.6%,
+near fail 288/25651). Still not a pass -- the kernel flow-hash leaves load
+uneven (online 329/44/28/99), connections churn, and the one-tick-behind
+snapshot shows over-sharing (6%) and position lag -- which the Morton-territory
+read (each process reading only its territory + halo, the proved #114 read) is
+meant to bound. Non-blocking consistency is in; even spatial partitioning is
+the remaining step.
+
 ## The multi-process split moves off zero, but not yet linear (2026-12-14)
 
 The two shared-nothing-split fixes measured together (local ramp, real fdb_c, 4

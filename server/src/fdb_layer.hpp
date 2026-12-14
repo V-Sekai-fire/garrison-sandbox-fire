@@ -102,6 +102,7 @@ class IFdb {
 	// The highest version this driver's commits landed at, and when (steady clock ns): a valid read version for the
 	// next commits, with no read-version round trip.
 	int64_t committed_max = -1, committed_at_ns = 0;
+	int nproc = 1; // the shared-nothing split's process count, for the cross-process safe read version
 	int64_t world_read_ms = 10; // step 10a: a one-shot read bounded under the tick; over it the read fails (a miss)
 };
 
@@ -120,6 +121,7 @@ class FdbLayer : public IFdb {
 	void start(BlockTxn &b, int64_t rv) override;
 	bool finish(BlockTxn &b) override;
 	bool timed_wait(struct FDB_future *f); // fdb_c-specific latency gate, internal to the real driver
+	int64_t safe_read_version(); // the min committed version across processes (consistent snapshot, no barrier)
 	bool read_block(uint32_t b, std::string &out) override;
 	bool read_world(std::string &out) override;
 	bool read_prows(std::string &out) override;

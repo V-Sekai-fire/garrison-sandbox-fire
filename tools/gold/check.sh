@@ -10,11 +10,11 @@ W=$(mktemp -d)
 export B D W
 piece() {
 	n=$(basename "$1" .tree)
-	{ cat "$D/gold.vsrel"; printf '\nrun 1 (q):\n  gold_feed(%s, q)\n' "$(cat "$1")"; } >"$W/$n.vsrel"
+	{ cat "$D/gold.vsrel"; printf '\nsolve (q):\n  gold_feed(%s, q)\n' "$(cat "$1")"; } >"$W/$n.vsrel"
 	"$B/vsrel_to_json" "$W/$n.vsrel" "$W/$n.json" && "$B/vkrc" "$W/$n.json" "$W/$n.vkr" &&
 		"$B/vkr_native" "$W/$n.vkr" >"$W/$n.out" 2>&1
-	if grep -q '^!' "$W/$n.out" || ! grep -q '^--$' "$W/$n.out"; then echo "INCOMPLETE $n"; fi
-	grep -o -E "\((near_missed|far_missed|beyond|inexact) [0-9]+ [0-9]+ [0-9]+\)" "$W/$n.out" || true
+	if grep -q '^!' "$W/$n.out" 2>/dev/null || ! grep -q '^--$' "$W/$n.out" 2>/dev/null; then echo "INCOMPLETE $n"; fi
+	grep -o -E "\((near_missed|far_missed|beyond|inexact) [0-9]+ [0-9]+ [0-9]+\)" "$W/$n.out" 2>/dev/null || true
 	rm -f "$W/$n".*
 }
 export -f piece

@@ -10,7 +10,7 @@ BAR="[#'ma1, #'va1, #'vb1, #'vc1]" # planted: a global barrier, every tick-1 vie
 MISS="[#'ma1, #'va1]"        # planted: a's tick-2 move does not wait for b's view, which reads a
 count() { # name ma2-preds goal
 	{ sed "s/@MA2@/$2/" "$D/dataflow.part"
-		printf "run (q):\n  sched([#'ma1, #'mb1, #'mc1, #'va1, #'vb1, #'vc1, #'ma2], [], q)\n%b\n" "$3"; } >"$W/$1.vsrel"
+		printf "solve (q):\n  sched([#'ma1, #'mb1, #'mc1, #'va1, #'vb1, #'vc1, #'ma2], [], q)\n%b\n" "$3"; } >"$W/$1.vsrel"
 	# a model that does not compile or run is an error, never a count (a lane wanting 0 would pass on it)
 	if ! "$B/vsrel_to_json" "$W/$1.vsrel" "$W/$1.json" >"$W/$1.err" 2>&1 || ! "$B/vkrc" "$W/$1.json" "$W/$1.vkr" >>"$W/$1.err" 2>&1; then
 		echo error; return

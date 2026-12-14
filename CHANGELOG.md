@@ -7,6 +7,27 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Why the barrier removal desynced, and the Age-of-Empires fixed-delay fix (2026-12-14)
+
+Why removing the two-phase barrier desynced the multi-process tick (measured at
+nproc=2: positions-exact 2602 wrong, visibility 99.8%), and the fix:
+deterministic lockstep with a fixed input delay -- Age of Empires' "1500
+archers" trick (RFD66606-6009, intents reliable, state as timeline). A
+barrier-free process reads a lagged, racy snapshot and either sends a stale
+position or disagrees with a peer. AoE's answer is neither wait nor guess: an
+intent committed at tick T executes at tick T+D on every process, so all run
+the identical deterministic move rule on one agreed intent timeline and compute
+byte-identical positions. tools/aoi/ghost_predict_test.cpp proves it over 1170
+cases: advancing a ghost by replaying the committed keyframe's carried velocity
+to the current tick is exact (err 0) and identical across readers (disagree 0),
+while stale-send is wrong by up to 20 units and a racy per-reader lag makes
+readers disagree by up to 13.5. Planted: a frozen velocity == stale, the error
+returns, caught. The ack is immediate (scheduled for T+D); D=1 tick of delay
+fits the p95<100 ms gate. This is why the barrier removal alone is not
+conformant -- it needs the fixed-delay deterministic execution, not just a
+shared read version. Deterministic, offline, no server change; the lean CI job
+runs it.
+
 ## The D=1 fixed-delay ack fits the gate with headroom (2026-12-14)
 
 The gating number for the Age-of-Empires fixed-delay lockstep: a fixed input

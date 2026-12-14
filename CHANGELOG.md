@@ -7,6 +7,22 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## A deterministic FDB emulation proves the no-time-travel commit rule (2026-12-14)
+
+RFD66606-6009's realtime rule -- do not allow slow commits, never time-travel
+-- now has a deterministic test. tools/spike/sim_fdb.cpp emulates FoundationDB
+in-process (an MVCC versioned store, strict-serializable read/write conflict
+ranges, and buggify: a commit may time out and still land later, FDB's
+documented rule), the FlowRV discipline applied to FDB in C++20 (modern Flow is
+coroutines, no actorcompiler). The server abandons a timed-out commit (no
+retry) and adds its writes as read-conflict ranges, so a stale late commit is
+refused by conflict detection and can never overwrite a newer tick. Over 200
+buggify seeds: 0 rewinds; the planted snapshot-style commit (writes not
+read-conflicts) lands stale over a newer tick 16,296 times, caught. Standalone
+C++20, no fdb_c; the lean CI job runs it. Not the server yet: the next step
+routes fdb_layer through an IFdb seam so the real tick runs on this emulation
+under buggify, single-threaded and deterministic.
+
 ## A sim ramp: the server on the in-memory driver holds 10,000 players (2026-12-14)
 
 tools/fly/sim-ramp.sh runs the challenge ramp against the server on the

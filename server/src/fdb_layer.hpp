@@ -59,67 +59,68 @@ class BlockTxn {
 	int attempts_ = 0;
 };
 
-class FdbLayer {
+// The FoundationDB surface the server uses, abstract so the real (fdb_c) layer and a deterministic in-process
+// emulation (the sim, RFD66606-6009) are interchangeable -- the FlowRV discipline: one seam, two drivers. The
+// shared fault counters and the latency/commit knobs live here, read by callers through whichever driver is in use.
+class IFdb {
   public:
-	// Selects the library's own maximum API version, starts the network thread
-	// and opens the cluster file ("" = the default cluster file).
-	bool open(const std::string &cluster_file, int buggify_pct = 0);
-	// Clear the subspace: each run starts a fresh world at tick 0.
-	bool reset();
-	// Commit a tick-sized load (256 rows) every 50 ms until min_s have passed and
-	// the last `streak` commits each took under max_ms, or until max_s; then
-	// clear it. A fresh cluster's one-off stalls happen here, not in play.
+	virtual ~IFdb() = default;
+	// A warm-up run's result (warm()).
 	struct Warm {
 		double secs, worst_ms;
 		int commits;
 		bool settled;
 	};
-	Warm warm(double min_s, double max_s, int streak, double max_ms);
-	// The snapshot a colour's blocks all read: one read version for the colour
-	// (taken after the previous colour committed). With it, two blocks of one
-	// colour that write the same row always conflict, whatever their timing.
-	int64_t read_version();
-	// The minimum tick every process (0..nproc-1) has committed its barrier marker for (0 if any is missing).
-	uint32_t read_bar_min(const char *kind, int nproc);
-	// The read barrier: a process marks it has read this tick's world, so no process commits the next tick until all have.
-	void set_read_bar(int proc, uint32_t tick);
-	// Publish this process's live players in one ungated transaction: every ("prow",id) set to its current row, the
-	// departed cleared, and ("bar",proc) = tick. Ungated so the cross-process world is never left stale by the budget.
-	bool commit_prows(int proc, uint32_t tick, const std::vector<std::pair<uint32_t, const uint8_t *>> &rows, const std::vector<uint32_t> &gone);
-	// Process 0 marks the fresh world ready after reset; the others wait before they read or warm.
-	void mark_ready();
-	bool wait_ready(double secs);
-	// Commit a block at read version rv (callable from the worker that built the
-	// block); finish waits for it, retrying on a retryable error.
-	void start(BlockTxn &b, int64_t rv);
-	bool finish(BlockTxn &b); // false: given up after retries
+	virtual bool open(const std::string &cluster_file, int buggify_pct = 0) = 0;
+	virtual bool reset() = 0;
+	virtual Warm warm(double min_s, double max_s, int streak, double max_ms) = 0;
+	virtual int64_t read_version() = 0;
+	virtual uint32_t read_bar_min(const char *kind, int nproc) = 0;
+	virtual void set_read_bar(int proc, uint32_t tick) = 0;
+	virtual bool commit_prows(int proc, uint32_t tick, const std::vector<std::pair<uint32_t, const uint8_t *>> &rows, const std::vector<uint32_t> &gone) = 0;
+	virtual void mark_ready() = 0;
+	virtual bool wait_ready(double secs) = 0;
+	virtual void start(BlockTxn &b, int64_t rv) = 0;
+	virtual bool finish(BlockTxn &b) = 0; // false: given up after retries
+	virtual bool read_block(uint32_t b, std::string &out) = 0;
+	virtual bool read_world(std::string &out) = 0;
+	virtual bool read_prows(std::string &out) = 0;
+	// Shared counters, read through either driver.
 	std::atomic<uint64_t> commits{0}, failures{0}, rows{0}, colour_conflicts{0};
-	// Fault lanes. retries: errors FDB returned that were retried; gave_up:
-	// commits abandoned after their retries (their rows are lost); timeouts:
-	// commits that missed commit_timeout_ms (also counted in gave_up, never
-	// in retries). A timed-out commit can still land, so the block's next
-	// commit may conflict once (1020) per timeout.
+	// Fault lanes. retries: errors retried; gave_up: commits abandoned after retries (rows lost); timeouts: commits
+	// that missed commit_timeout_ms (also in gave_up). A timed-out commit can still land, so the block's next commit
+	// may conflict once (1020) per timeout.
 	std::atomic<uint64_t> retries{0}, gave_up{0}, injected{0}, timeouts{0};
-	int inject_every = 0; // gold lane: fail every Nth commit attempt ourselves (1020)
-	bool no_retry = false; // never retry a failed commit
+	int inject_every = 0;           // gold lane: fail every Nth commit attempt (1020)
+	bool no_retry = false;          // never retry a failed commit
 	int64_t commit_timeout_ms = 40; // a tick's transaction (retries included) must land inside this
-	// RFD66606-6009 latency gate: how long the tick may still block on FDB
-	// (ns). Only blocking counts, not the tick's CPU work. A wait that would
-	// pass it cancels its transaction (counted in timeouts and gave_up); the
-	// block's next commit is the next viable entry. Negative: no gate.
+	// RFD66606-6009 latency gate (ns): how long the tick may still block on FDB; a wait that would pass it cancels
+	// the transaction (timeouts + gave_up), and the block's next commit is the next viable entry. Negative: no gate.
 	int64_t wait_left_ns = -1;
-	// The highest version this layer's commits landed at, and when (steady clock ns): a valid read version for the
-	// next commits (they read nothing another writer wrote after it), with no read-version round trip.
+	// The highest version this driver's commits landed at, and when (steady clock ns): a valid read version for the
+	// next commits, with no read-version round trip.
 	int64_t committed_max = -1, committed_at_ns = 0;
-	bool timed_wait(struct FDB_future *f); // false: the gate is spent and f is not ready
-	// Read a block's rows back (all its chunks, in order) at a fresh read
-	// version. false: FDB would not answer, even after retries.
-	bool read_block(uint32_t b, std::string &out);
-	// Read every block's rows back (the whole world) at a fresh read version. false: FDB would not answer.
-	int64_t world_read_ms = 10; // step 10a: a one-shot read bounded well under the 40 ms a tick may block; over it, the read fails (a miss), never eating more than its budget
-	bool read_world(std::string &out);
-	// Read the per-player row space (("tidepool","prow",*)): one 40-byte value a live player, every process's.
-	bool read_prows(std::string &out);
+	int64_t world_read_ms = 10; // step 10a: a one-shot read bounded under the tick; over it the read fails (a miss)
+};
+
+// The real driver: FoundationDB over libfdb_c.
+class FdbLayer : public IFdb {
+  public:
+	bool open(const std::string &cluster_file, int buggify_pct = 0) override;
+	bool reset() override;
+	Warm warm(double min_s, double max_s, int streak, double max_ms) override;
+	int64_t read_version() override;
+	uint32_t read_bar_min(const char *kind, int nproc) override;
+	void set_read_bar(int proc, uint32_t tick) override;
+	bool commit_prows(int proc, uint32_t tick, const std::vector<std::pair<uint32_t, const uint8_t *>> &rows, const std::vector<uint32_t> &gone) override;
+	void mark_ready() override;
+	bool wait_ready(double secs) override;
+	void start(BlockTxn &b, int64_t rv) override;
+	bool finish(BlockTxn &b) override;
+	bool timed_wait(struct FDB_future *f); // fdb_c-specific latency gate, internal to the real driver
+	bool read_block(uint32_t b, std::string &out) override;
+	bool read_world(std::string &out) override;
+	bool read_prows(std::string &out) override;
 
   private:
 	FDB_database *db_ = nullptr;

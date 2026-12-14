@@ -7,6 +7,20 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## An IFdb seam: the server's FoundationDB surface, driver-swappable (2026-12-14)
+
+Step toward a simulatable server (RFD66606-6009): the FoundationDB surface the
+server uses is now an abstract IFdb (server/src/fdb_layer.hpp) -- open, reset,
+warm, read_version, the barrier, commit_prows, block start/finish,
+read_block/world/prows, and the shared fault counters and latency/commit knobs.
+FdbLayer is the real driver (libfdb_c) implementing it; the server holds an
+IFdb reference. No behaviour change -- the real driver is the only
+implementation and the official run is identical -- but the tick is now
+driver-swappable, so the deterministic in-process emulation (the sim,
+tools/spike/sim_fdb.cpp) can be dropped in next to run the whole tick
+single-threaded under buggify. The fdb_c-specific latency gate (timed_wait on
+an FDB future) stays internal to the real driver, out of the interface.
+
 ## The order of growth proved: territory read O(N/P), whole-world O(N^2) (2026-12-14)
 
 RFD66606-6010. Scaling the world and the process count together (P = 4^k, each

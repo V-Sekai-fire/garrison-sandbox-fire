@@ -25,6 +25,8 @@
 //   --plant-shared-row 1  planted lane: every block writes one row; FDB must refuse
 #include "buggify.hpp"
 #include "world.hpp"
+#include "sim_fdb.hpp"
+#include <memory>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -73,7 +75,11 @@ int main(int argc, char **argv) {
 		fprintf(stderr, "terrain map: %s\n", e.what());
 		return 1;
 	}
-	FdbLayer fdb;
+	// Pick the FoundationDB driver behind the IFdb seam: the real libfdb_c layer (the official run, the default), or
+	// SimFdb, the deterministic in-process emulation, for a single-process buggify sim. --sim / GARRISON_SIM selects it.
+	bool use_sim = atoi(arg(argc, argv, "--sim", "0")) != 0; // the deterministic in-process FDB emulation (a flag, not an env)
+	std::unique_ptr<IFdb> fdbp = use_sim ? std::unique_ptr<IFdb>(new SimFdb()) : std::unique_ptr<IFdb>(new FdbLayer());
+	IFdb &fdb = *fdbp;
 	int buggify = atoi(arg(argc, argv, "--buggify", "0"));
 	buggify::pct = buggify; // the layer's own sections (buggify.hpp), at the same percent as FDB's client buggify
 	if (!fdb.open(cluster, buggify)) {

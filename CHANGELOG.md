@@ -7,6 +7,19 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Step 3: the server selects its FDB driver, fdb_c by default (2026-12-14)
+
+Step 3 of the simulatable-server port: main selects the IFdb driver behind the
+seam. The default is the real libfdb_c layer (FdbLayer) -- the official run is
+unchanged, the new server runs on fdb_c through the seam -- and --sim 1 selects
+SimFdb, the deterministic in-memory emulation, so the whole tick runs
+single-threaded with no real cluster. Verified: with --sim 1 the server runs
+the full tick on SimFdb (200 players, ticks ~6 ms worst, visibility works,
+commits succeed, no fdbserver). A flag, not an env. The in-memory map is the
+sim engine on purpose: RocksDB (the real path's ssd engine via fdb_c) is
+multi-threaded and compacting, which would break the determinism, so the sim
+keeps FDB's own in-memory-engine discipline.
+
 ## SimFdb: the deterministic FoundationDB emulation as an IFdb driver (2026-12-14)
 
 The sim driver (RFD66606-6009) now implements the IFdb seam:

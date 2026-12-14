@@ -143,6 +143,13 @@ ms), the FDB budget (`--fdb-budget-ms`, 20 ms) and the AOI read
 (a miss; the viewer keeps last tick's view) rather than eating the 50 ms tick. A
 tick's total FDB blocking stays under the tick.
 
+The exact-interval primitive is landed (2026-12-14, CHANGELOG): the halo box and
+the ring's CSG difference are read as their exact Morton runs with the proved
+`z_bigmin` (`server/src/z_box_scan.hpp`), closing the z-range decomposition this
+RFD deferred. The step-10 halo read -- a process reads its territory plus the
+160-unit halo from the cell space at the committed version, inner box every tick
+and outer ring phased -- stacks on it.
+
 ### 10a: the world from FDB, measured first (2026-12-13)
 
 Before the ports are split, the one unknown the pre-registration names: what it

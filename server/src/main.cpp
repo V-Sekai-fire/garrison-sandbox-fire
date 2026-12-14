@@ -29,6 +29,7 @@
 #include <memory>
 #include <cstdio>
 #include <cstdlib>
+#include <vector>
 #include <cstring>
 #include <string>
 #include <ctime>
@@ -51,10 +52,22 @@ int main(int argc, char **argv) {
 	int proc = atoi(arg(argc, argv, "--proc", "0"));
 	int nproc = atoi(arg(argc, argv, "--nproc", "1"));
 	if (nproc < 1) nproc = 1;
-	// The shared-nothing split (RFD66606-6010): every process binds all nports with SO_REUSEPORT, so the kernel
-	// hashes each client's flow to one process (sticky for a fixed process set) and every port is served by every
-	// process -- no port slicing, no dead process, no proxy hop. Single process (nproc == 1) binds without it.
-	bool reuseport = nproc > 1;
+	// No SO_REUSEPORT: the nports are shuffled by a fixed seed and dealt round-robin to the nproc pinned processes,
+	// so each owns a disjoint, decorrelated set of ports (no process gets a contiguous run of the same shards, which
+	// could cluster a hotspot on one core). A client's packets always reach the one process that owns its port. The
+	// split is even in count (nports/nproc +/- 1) and the shuffle spreads which shards land where. nproc==1 takes all.
+	std::vector<int> perm(nports);
+	for (int i = 0; i < nports; i++) perm[i] = i;
+	{ // deterministic Fisher-Yates (SplitMix64), identical in every process so the deal is consistent
+		uint64_t z = 0x9e3779b97f4a7c15ull;
+		for (int i = nports - 1; i > 0; i--) {
+			z += 0x9e3779b97f4a7c15ull; uint64_t r = z; r = (r ^ (r >> 30)) * 0xbf58476d1ce4e5b9ull; r = (r ^ (r >> 27)) * 0x94d049bb133111ebull; r ^= r >> 31;
+			int j = (int)(r % (uint64_t)(i + 1));
+			std::swap(perm[i], perm[j]);
+		}
+	}
+	std::vector<int> my_ports;
+	for (int k = proc; k < nports; k += nproc) my_ports.push_back(perm[k]); // round-robin over the shuffle
 	std::string data = arg(argc, argv, "--data", "data");
 	std::string terrain = arg(argc, argv, "--terrain", "terrain.txt");
 	std::string cluster = arg(argc, argv, "--cluster", "");
@@ -113,9 +126,10 @@ int main(int argc, char **argv) {
 		        r.commits, r.worst_ms, r.settled ? "settled" : "not settled (bind-by reached)");
 	}
 	Udp udp;
-	if (!udp.start("0.0.0.0", (uint16_t)port, nports, reuseport)) return 1;
-	fprintf(stderr, "garrison server [proc %d/%d] on udp %d-%d%s | hotspot seed %llu | terrain %s (%d layers, free %X, hotspot %X)\n", proc, nproc, port,
-	        port + nports - 1, reuseport ? " (SO_REUSEPORT)" : "", (unsigned long long)seed, terrain.c_str(), map.layers, map.free, map.hot);
+	if (!udp.start_ports("0.0.0.0", (uint16_t)port, my_ports)) return 1;
+	std::string pl; for (int o : my_ports) pl += std::to_string(port + o) + " ";
+	fprintf(stderr, "garrison server [proc %d/%d] on udp ports %s| hotspot seed %llu | terrain %s (%d layers, free %X, hotspot %X)\n", proc, nproc, pl.c_str(),
+	        (unsigned long long)seed, terrain.c_str(), map.layers, map.free, map.hot);
 	int threads = atoi(arg(argc, argv, "--threads", "0"));
 	if (threads <= 0) { // the cores this process may run on (taskset, cgroups), not the machine's
 		cpu_set_t set;

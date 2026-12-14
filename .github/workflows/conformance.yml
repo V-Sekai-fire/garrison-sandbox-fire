@@ -434,7 +434,12 @@ jobs:
             "$RUNNER_TEMP/ring_phase_test" plant-phase
             c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/aoi/territory_partition_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" -o "$RUNNER_TEMP/territory_partition_test"
             "$RUNNER_TEMP/territory_partition_test"
-            "$RUNNER_TEMP/territory_partition_test" plant'
+            "$RUNNER_TEMP/territory_partition_test" plant
+            c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/aoi/reduce_merge_test.cpp -o "$RUNNER_TEMP/reduce_merge_test"
+            "$RUNNER_TEMP/reduce_merge_test"
+            "$RUNNER_TEMP/reduce_merge_test" plant-lerp
+            "$RUNNER_TEMP/reduce_merge_test" plant-cubic
+            "$RUNNER_TEMP/reduce_merge_test" plant-vclock'
 
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.

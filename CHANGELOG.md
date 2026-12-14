@@ -7,6 +7,21 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The one-universe Reduce proved: makima C1 and vector-clock merge (2026-12-14)
+
+RFD66606-6009 spike 006. Two superposition states of one entity reduce under a
+time-vector (vector-clock) order; the transform operator is makima (modified
+Akima, `Predict.lean`'s tangent). `tools/aoi/reduce_merge_test.cpp` (a
+self-contained reference makima for the proof; production makima is
+godot-fabric / bone-kernels) proves, over 10 keyframe banks, that makima
+interpolation is C1 (slope continuous at every keyframe, max jump 0 -- no jerk)
+and overshoot-free on monotone keyframes (a step becomes a smoothstep), the
+time-vector merge is No-op / Replace / Merge and lossless, and a degree-one
+entity reduces to the identity. Planted: a scalar-lerp reduce shows jerk (slope
+jump 17), a Catmull-Rom cubic overshoots the step (0.07), and a concurrent pair
+resolved as Replace loses an update. Offline and deterministic (the `tools/aoi`
+sim-first rule), no server change; the lean CI job runs it.
+
 ## The territory partition tiles exact; halo duplication measured (2026-12-14)
 
 P processes (P a power of 4) each own one aligned quadtree cell; the cells tile

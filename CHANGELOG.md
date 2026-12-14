@@ -7,6 +7,22 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The intent stream wired into the server (routes, but additive until it replaces the read) (2026-12-14)
+
+First server slice of the N-dual-role build (behind --territory-mp, default
+off): the intent stream. Each process writes its players' intents to FDB keyed
+by the Morton territory their position falls in (commit_intents), and reads its
+own contiguous territory-cell range (read_intents) -- the routing proven in
+tools/aoi/intent_route_test, now on the real FDB path. Measured (local
+nproc=4): routing is correct -- visibility passes (0 near-miss) and
+positions-exact passes (0 wrong), the barrier still keeping coherence. But
+ticks blow to 2001 ms because the intent stream is ADDITIVE here: a second
+commit+read a tick on top of the barrier and the whole-world read, doubling the
+single FDB client's load. It becomes a win only when it REPLACES the
+whole-world read -- the territory process simulating its players from the
+intents and reading only its territory + halo -- which is the next slice.
+Default off; single process and nproc without the flag unchanged.
+
 ## The serializable-sim cheat code: verify the coupled N-dual-role protocol deterministically (2026-12-14)
 
 The cheat code for verifying the coupled multi-process rewrite: FoundationDB's

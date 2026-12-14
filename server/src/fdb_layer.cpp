@@ -44,7 +44,7 @@ std::string tuple_key(const char *kind, int64_t id) {
 }
 
 // ("tidepool", kind, a, b): a two-integer key (a per-process cell guard, for one).
-static std::string tuple_key2(const char *kind, int64_t a, int64_t b) {
+std::string tuple_key2(const char *kind, int64_t a, int64_t b) {
 	std::string k;
 	put_str(k, "tidepool");
 	put_str(k, kind);
@@ -547,4 +547,61 @@ bool FdbLayer::commit_prows(int proc, uint32_t tick, const std::vector<std::pair
 			return false;
 		}
 	}
+}
+
+// Intent stream (RFD66606-6010): write this process's players' intents keyed by territory cell, clear vacated keys.
+bool FdbLayer::commit_intents(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) {
+	FDBTransaction *tr;
+	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return false;
+	set_timeout(tr, 5000);
+	for (;;) {
+		for (const auto &[mcell, intent] : sets) {
+			uint32_t id;
+			std::memcpy(&id, intent, 4);
+			std::string k = tuple_key2("intent", mcell, id);
+			fdb_transaction_set(tr, (const uint8_t *)k.data(), (int)k.size(), intent, 16);
+		}
+		for (const auto &[mcell, id] : clears) {
+			std::string k = tuple_key2("intent", mcell, id);
+			fdb_transaction_clear(tr, (const uint8_t *)k.data(), (int)k.size());
+		}
+		FDBFuture *f = fdb_transaction_commit(tr);
+		if (!timed_wait(f)) fdb_transaction_cancel(tr);
+		wait(f);
+		fdb_error_t e = fdb_future_get_error(f);
+		fdb_future_destroy(f);
+		if (!e) { fdb_transaction_destroy(tr); commits++; return true; }
+		FDBFuture *r = fdb_transaction_on_error(tr, e);
+		wait(r);
+		fdb_error_t e2 = fdb_future_get_error(r);
+		fdb_future_destroy(r);
+		if (e2) { check(e2, "commit_intents"); fdb_transaction_destroy(tr); failures++; return false; }
+		retries++;
+	}
+}
+
+// Read this process's territory-cell range [mlo, mhi] of intents (one range, the coarse read).
+bool FdbLayer::read_intents(uint32_t mlo, uint32_t mhi, std::string &out) {
+	out.clear();
+	FDBTransaction *tr;
+	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return false;
+	set_timeout(tr, (int)world_read_ms > 0 ? (int)world_read_ms : 10);
+	std::string lo = tuple_key("intent", mlo), hi = tuple_key("intent", (int64_t)mhi + 1);
+	bool ok = true;
+	for (int more = 1, iter = 1; more && ok;) {
+		FDBFuture *f = fdb_transaction_get_range(tr, (const uint8_t *)lo.data(), (int)lo.size(), 0, 1, (const uint8_t *)hi.data(),
+		                                         (int)hi.size(), 0, 1, 0, 0, FDB_STREAMING_MODE_WANT_ALL, iter++, 0, 0);
+		if (!timed_wait(f)) fdb_transaction_cancel(tr);
+		wait(f);
+		const FDBKeyValue *kv; int n = 0; fdb_bool_t m = 0;
+		if (fdb_future_get_keyvalue_array(f, &kv, &n, &m)) ok = false;
+		else {
+			for (int i = 0; i < n; i++) if (kv[i].value_length == 16) out.append((const char *)kv[i].value, 16);
+			if (n > 0) { lo.assign((const char *)kv[n-1].key, kv[n-1].key_length); lo += '\0'; }
+			more = m;
+		}
+		fdb_future_destroy(f);
+	}
+	fdb_transaction_destroy(tr);
+	return ok;
 }

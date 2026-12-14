@@ -87,6 +87,12 @@ class IFdb {
 	virtual bool read_block(uint32_t b, std::string &out) = 0;
 	virtual bool read_world(std::string &out) = 0;
 	virtual bool read_prows(std::string &out) = 0;
+	// Step 10b intent stream (RFD66606-6010): a transport writes each of its players' intents keyed by the TERRITORY
+	// the player's position falls in -- ("intent", mcell, id) -> 16-byte intent; a sim process reads its contiguous
+	// Morton-cell range [mlo, mhi]. commit_intents writes this process's intents and clears vacated-cell keys;
+	// read_intents concatenates the 16-byte intents in [mlo, mhi]. Proven routing: tools/aoi/intent_route_test.
+	virtual bool commit_intents(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) = 0;
+	virtual bool read_intents(uint32_t mlo, uint32_t mhi, std::string &out) = 0;
 	// Shared counters, read through either driver.
 	std::atomic<uint64_t> commits{0}, failures{0}, rows{0}, colour_conflicts{0};
 	// Fault lanes. retries: errors retried; gave_up: commits abandoned after retries (rows lost); timeouts: commits
@@ -123,6 +129,8 @@ class FdbLayer : public IFdb {
 	bool read_block(uint32_t b, std::string &out) override;
 	bool read_world(std::string &out) override;
 	bool read_prows(std::string &out) override;
+	bool commit_intents(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) override;
+	bool read_intents(uint32_t mlo, uint32_t mhi, std::string &out) override;
 
   private:
 	FDB_database *db_ = nullptr;
@@ -131,3 +139,4 @@ class FdbLayer : public IFdb {
 
 // The tuple encoding of ("tidepool", kind, id) and ("tidepool", kind).
 std::string tuple_key(const char *kind, int64_t id = -1);
+std::string tuple_key2(const char *kind, int64_t a, int64_t b);

@@ -1692,21 +1692,15 @@ void World::step_mp() {
 		if (alive_[i] && players_[i]) prow_rows_.push_back({ids_[i], pend_rec_[i].data()});
 	fdb_.commit_prows(proc_, tick, prow_rows_, prow_gone_);
 	prow_gone_.clear();
-	// Two-phase barrier so every process reads the same tick. Phase 1: wait until all have published this tick, so
-	// the union read sees it whole and no later tick exists yet (no process publishes tick+1 until phase 2 clears).
-	int64_t end = Udp::now_ns() + 45'000'000LL; // the tick's slack; a stalled peer must not hang the others forever
-	while (fdb_.read_bar_min("bar", nproc_) < tick) {
-		if (Udp::now_ns() >= end) { bar_misses++; break; }
-		std::this_thread::sleep_for(std::chrono::microseconds(50));
-	}
-	read_union();              // the other processes' players, as ghosts
-	// Phase 2: mark this tick read and wait for all, so no process races ahead and commits tick+1 into a peer's read.
-	fdb_.set_read_bar(proc_, tick);
-	end = Udp::now_ns() + 45'000'000LL;
-	while (fdb_.read_bar_min("rbar", nproc_) < tick) {
-		if (Udp::now_ns() >= end) { bar_misses++; break; }
-		std::this_thread::sleep_for(std::chrono::microseconds(50));
-	}
+	// No hard barrier: a process never blocks on its peers. The old two-phase barrier waited up to 45 ms twice a
+	// tick for every peer to reach this tick, so one stalled or oversubscribed peer cascaded into every process's
+	// tick and the multi-process ramp collapsed (held 0 at nproc=4 on a 4-core box: 100 ms ticks, dropped bots).
+	// Instead each process reads the latest committed world -- last tick's rows for a peer that has not published
+	// this tick yet -- as read-only ghosts (RFD66606-6009/6010: read last tick's committed world while this tick is
+	// built; the one-tick lag, at most one move, is inside the AOI_KEEP hysteresis). The barrier marker is still
+	// published for observability but never waited on.
+	read_union();              // the other processes' players, as ghosts (latest committed, no peer wait)
+	fdb_.set_read_bar(proc_, tick); // observability only; no process waits on it
 	auto ts = std::chrono::steady_clock::now();
 	encode_and_grid();         // the grid over our players and the ghosts
 	build_views();             // only our players are viewers

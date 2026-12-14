@@ -18,13 +18,17 @@ last code before a gap. `server/lean/GarrisonZRange.lean` specifies both on
 C (`server/src/z_range_gen.c`, `z_bigmin`/`z_litmax`) through Trust-Lean's
 proved printer, beside the Morton kernels.
 
-Proved: `WFFunc` and the parse-print round-trip for each emitted function; the
-specification equals the true minimum/maximum over the box, checked exhaustively
-for every 3-bit box and every out-of-box cursor in `[lo, hi]`; the emitted C
-computes the specification, checked exhaustively for every 4-bit `lo`, `hi`,
-`zc`. Not proved: a closed-form 32-bit correctness (the exhaustive gates and the
-runtime brute check in `tools/zrange` stand in). The kernel is not yet wired
-into the server's read path; step 10b is parked (RFD66606-6010).
+Proved, for every 16-bit box (`xlo ≤ xhi`, `ylo ≤ yhi`) and every out-of-box
+cursor in `[lo, hi]`: `bigmin` is the least in-box code `≥ zc` and `litmax` the
+greatest in-box code `≤ zc` — membership, the bound and minimality/maximality,
+each a 32-bit bitvector statement closed by `bv_decide`, a kernel-checked SAT
+certificate over every input (`GarrisonZRange.lean`, no sampling). Also proved:
+`WFFunc` and the parse-print round-trip for each emitted function. The emitted C
+computes the specification, checked for every 4-bit `lo`, `hi`, `zc` and by the
+runtime brute check in `tools/zrange` over every 3-bit box; proving that
+equality for all 32-bit inputs is open (the symbolic `rfl` over 32 unrolled bits
+overruns `whnf`), so the bounded C checks stand in there. The kernel is not yet
+wired into the server's read path; step 10b is parked (RFD66606-6010).
 
 ## FDB per thread, measured: it steals the tick's cores (2026-12-13)
 

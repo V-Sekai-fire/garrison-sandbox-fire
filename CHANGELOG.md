@@ -7,6 +7,50 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## A sim ramp: the server on the in-memory driver holds 10,000 players (2026-12-14)
+
+tools/fly/sim-ramp.sh runs the challenge ramp against the server on the
+in-memory SimFdb driver (--sim 1), no FoundationDB cluster -- isolating the
+game tick and fan-out from FDB, runnable anywhere. It raises the open-file
+limit to the challenge's level (ops/tune-linux.sh sets NOFILE=1,000,000; the
+bot opens a socket a player, so the default soft 1024 otherwise caps the load
+near 1,005 -- an environment limit, not the server). Measured on a 16-core
+desk, single process: the sim server held 10,000 players (PASS, tick p99 31 ms,
+visibility 100%, fdb 1.4 ms essentially free), and 12,000 VOIDed only because
+the load generator sharing the box overloaded (1.1% slow loop iterations), not
+the server. The hotspot chaser rate read 37-46% at the steps where the hotspot
+window overlapped the measurement window (matching the ~41% of the real
+conformance run), 0% where it did not -- timing, confirming the seeded hotspot
+walk is correct, not a bug.
+
+## Step 3: the server selects its FDB driver, fdb_c by default (2026-12-14)
+
+Step 3 of the simulatable-server port: main selects the IFdb driver behind the
+seam. The default is the real libfdb_c layer (FdbLayer) -- the official run is
+unchanged, the new server runs on fdb_c through the seam -- and --sim 1 selects
+SimFdb, the deterministic in-memory emulation, so the whole tick runs
+single-threaded with no real cluster. Verified: with --sim 1 the server runs
+the full tick on SimFdb (200 players, ticks ~6 ms worst, visibility works,
+commits succeed, no fdbserver). A flag, not an env. The in-memory map is the
+sim engine on purpose: RocksDB (the real path's ssd engine via fdb_c) is
+multi-threaded and compacting, which would break the determinism, so the sim
+keeps FDB's own in-memory-engine discipline.
+
+## SimFdb: the deterministic FoundationDB emulation as an IFdb driver (2026-12-14)
+
+The sim driver (RFD66606-6009) now implements the IFdb seam:
+server/src/sim_fdb.hpp keeps the world in an ordered std::map (tuple key order,
+so range reads match the real driver), versions every write, detects
+strict-serializable conflicts over a block's read+write ranges (the colouring's
+guard_cells), and drives the fault lanes from inject_every/no_retry -- a
+deterministic in-process FoundationDB with no libfdb_c, the FlowRV discipline
+applied to FDB in C++20. tools/spike/sim_fdb_iface_test.cpp drives it through
+an IFdb reference: a block and the per-player space round-trip, a same-colour
+overlap conflicts (planted disjoint guards do not), and the inject-fail lane
+fires. The header compiles in the lean CI job. Not wired into the server yet:
+the next step swaps SimFdb in behind a flag so the whole tick runs
+single-threaded under buggify, deterministic, no time-travel.
+
 ## An IFdb seam: the server's FoundationDB surface, driver-swappable (2026-12-14)
 
 Step toward a simulatable server (RFD66606-6009): the FoundationDB surface the

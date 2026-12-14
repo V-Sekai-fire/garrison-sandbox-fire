@@ -122,7 +122,6 @@ animation, chosen from the 2D heading.
 | --- | --- | --- | --- | --- | --- |
 | Glider | A cheap one-cell hop | Hard: frame; soft: sail | TRAIN tier | idle, fly, bank, glide | |
 | Sky-ship | Carries the crew | Hard: hull, mast; soft: sails | TRAIN tier | idle, fly, bank, climb, glide | |
-| Dragon (level 2) | The fast flyer for the long arcs | Soft: hide, wings (skinned); hard: saddle | TRAIN tier; the player's or the Remnant's | idle, fly, bank, climb, glide | |
 
 ## Places
 
@@ -148,7 +147,7 @@ animation, chosen from the 2D heading.
 | Asset | Used for | Variants | Validated |
 | --- | --- | --- | --- |
 | Ability sigils | The permanent ability's badge | 10: Haul, Lard, Drum, Standard, Edge, Vigor, Shape, Veil, Mason, Grain | |
-| USE outcomes | Forge a Port, muster, stoke, cleanse, shape, forge a dragon | Re-themed by role (5) | |
+| USE outcomes | Forge a Port, muster, stoke, cleanse, shape, forge a flyer | Re-themed by role (5) | |
 | The Remnant's route | The seeded jump route and its advance cell | One | |
 | HUD | Role, ability, Resource, held POI | One | |
 
@@ -213,8 +212,8 @@ that needs it is current.
 
 ## Counts
 
-- 3D models: 14. These are the Countess, folk, the Remnant, Remnant folk, the
-  glider, the sky-ship, the dragon, the fortress, the Port and the 5 POI.
+- 3D models: 13. These are the Countess, folk, the Remnant, Remnant folk, the
+  glider, the sky-ship, the fortress, the Port and the 5 POI.
 - Variants of the models: 2 forms and 5 roles for the Countess, TRAIN levels
   for folk, and TRAIN tiers for each vehicle.
 - Lottie-only art: 10 sigils, the USE outcomes (role-themed), the route and

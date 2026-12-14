@@ -8,7 +8,7 @@ the exact seeded hotspot. Everything Garrison adds rides on its own extension
 messages (opcodes `0xA0` to `0xFF`), which the bots ignore.
 
 Genre: portal fantasy, its familiar beats used as they are (the summoned noble,
-the frontier fortress, a demon lord's army, dragons, a guild of roles). There is
+the frontier fortress, a demon lord's army, a guild of roles). There is
 no single Demon Lord over everything: the rival Countess is a demon lord, one of
 many. Original means no names, characters or plot taken from a particular
 work.
@@ -26,12 +26,12 @@ lore.
 | Summoned across the threshold | a player joins at any time, anywhere in the one world, with only Shore and Hollow open, and can always reach the front |
 | A Countess (or a Count), a noble | she owns units and gives orders (COMMAND), keeps a seat (the fortress) and takes an office (a role) |
 | The frontier fortress | the fixed home where the Circle rests and offices are chosen |
-| The Port | expansion outward from the home (SCULPT then USE); where folk are mustered and dragons raised |
+| The Port | expansion outward from the home (SCULPT then USE); where folk are mustered and flyers raised |
 | A grace, shown as a sigil | the permanent ability, drawn once and always on |
 | The offices of the Circle | the 5 roles and what each adds to an outcome |
 | Muster, Cleansing, Ember | names for the core's USE outcomes, so a roll reads as an act of war |
-| Dragons | TRAIN tiers, and flight: the Canopy unlocked by a tier-2 dragon, same speed, shorter paths |
-| Sky lanes and deep vaults | the locked strata, earned by deed (a dragon, a Shrine) |
+| Flyers | TRAIN tiers, and flight: the Canopy unlocked by a sky-ship, same speed, shorter paths |
+| Sky lanes and deep vaults | the locked strata, earned by deed (a sky-ship, a Shrine) |
 | A demon lord's host strikes | the hotspot jumps every 60 s; the front moves and the crowd follows it; pressure on Ports and POI |
 | She crossed over first, as the players did | the Host uses the players' own primitives, so a player reads her moves as moves she could make |
 | Demon lords are many | a war ends and another begins: seasons, each graded |
@@ -64,7 +64,7 @@ capacity note.
   rests.
 - **The Port = expansion.** Built outward from the home at a chosen cell (SCULPT
   then USE). The Port is where the garrison musters its folk and raises its
-  dragons. Several Ports can stand around one home.
+  flyers. Several Ports can stand around one home.
 - **The seeded jumps = the Host's advance route.** The core hotspot (an exact
   3,000-unit jump every 60 s) is where the rival Countess's host strikes next.
   The core already makes the crowd chase the hotspot, so defenders rallying to
@@ -83,10 +83,10 @@ capacity note.
 4. `SCULPT <op> <cell>`: raise or clear a work on the war map (a rampart, a
    ditch, a Port's footing). Extension. Works live on Garrison's own overlay,
    never on the core terrain map.
-5. `COMMAND <unit_id> <cell>`: send a unit I own (a folk or a dragon) to a cell.
+5. `COMMAND <unit_id> <cell>`: send a unit I own (a folk or a flyer) to a cell.
    Extension.
 6. `TRAIN <unit_id> <structure>`: level a unit at a Port (folk grow stronger; a
-   dragon's tier rises). Extension.
+   flyer's tier rises). Extension.
 
 ## The 4 strata (core LAYER, Garrison's terrain map)
 
@@ -97,7 +97,7 @@ The map header is `free 3`: every new player has Shore and Hollow. **Canopy and
 Vault are locked**, and the core lets a game unlock a locked layer per player
 through one of its own extension messages. Garrison unlocks them by deed:
 
-- **Canopy (flight):** owning a dragon of tier 2 or more unlocks stratum 2.
+- **Canopy (flight):** owning a sky-ship unlocks stratum 2.
   Flying is being on the Canopy stratum, whose cells span water, cliffs and
   walls the Shore cannot cross. A flyer moves at the same exact 5 units a tick;
   the gain is the shorter path, not speed.
@@ -107,11 +107,11 @@ through one of its own extension messages. Garrison unlocks them by deed:
 The hotspot lands only in free strata (`hotspot` lists Shore or Hollow), so a
 newly summoned player can always reach the front.
 
-## Units: folk and dragons
+## Units: folk and flyers
 
-Folk and dragons are units a player owns, simulated by the server on Garrison's
+Folk and flyers are units a player owns, simulated by the server on Garrison's
 overlay and sent only on extension messages. A player's own avatar never rides
-anything: its position is always the core's exact movement. A dragon flies
+anything: its position is always the core's exact movement. A flyer flies
 escort: COMMAND sends it ahead, and it holds the cell it is sent to.
 
 ## Roles (5, chosen at the fortress, stored in FDB)
@@ -147,7 +147,7 @@ hotspot.
 The host of a rival Countess, a demon lord, one of many, with no Demon Lord
 above her. Her story is only what players see her do (the enemy's beats above).
 She is a server-side AI, never a player role. She uses the same extension
-primitives (her own folk and dragons) with a fixed re-weighting of her own
+primitives (her own folk and flyers) with a fixed re-weighting of her own
 effects and a fixed ability. At each jump of the hotspot she marches her folk to
 the new cell (COMMAND) and presses the Ports and POI there with **pressure**: a
 per-cell value that rises while she holds a cell and falls under Cleansings and
@@ -176,13 +176,13 @@ lapses.
 2. Forge a Port at a chosen cell (SCULPT then USE).
 3. Pick your office at the home (role and ability).
 4. Muster folk at the Port (USE); rally them to the front (COMMAND).
-5. Raise dragons (TRAIN): glider, sky-ship, dragon; a tier-2 dragon opens the
+5. Raise flyers (TRAIN): glider, then sky-ship; a sky-ship opens the
    Canopy.
 6. Fly the sky lanes (Canopy) to a POI or a far Port by the shorter path.
 7. Hold the line: the Host strikes along the seeded route and presses Ports and
    POI; Cleansings and wards push its pressure back; SCULPT works shape the
    field.
-8. Hold the war: more Ports, more POI held, more folk, higher dragons.
+8. Hold the war: more Ports, more POI held, more folk, more flyers.
 
 ## Beats of the persistent war genre
 
@@ -196,7 +196,7 @@ world, no shards). Garrison's pitch is the reverse: the whole war in one world.
 | Beat | Garrison's form (within the core rules) |
 | --- | --- |
 | A war that ends | a war is a season: the Host's last push comes at a known tick; holding N POI then wins; the end grades the Circle by achievements (POI held, Ports standing, folk mustered); a short rest, then a new war |
-| Player-run logistics | Resource from Forges, carried by players and folk to Ports (a load is Garrison state on the carrier, moved by ordinary MOVE), spent at Ports on folk, works and dragons; a front far from its Ports starves |
+| Player-run logistics | Resource from Forges, carried by players and folk to Ports (a load is Garrison state on the carrier, moved by ordinary MOVE), spent at Ports on folk, works and flyers; a front far from its Ports starves |
 | Decay and maintenance | SCULPT works decay unless a stocked Port is in range; works inside the Host's pressure decay faster; maintained works slowly repair |
 | Map intelligence | Towers and watch works scan for the Host every few seconds; a Port or POI under pressure raises an alert to its Circle; the Tower's early warning of the next jump |
 | The front | the line between held POI and the Host's pressure is the front; there are no borders to cross, it is one world |
@@ -281,7 +281,7 @@ extension messages.
 | --- | --- | --- |
 | Roles, abilities, USE effects | none: bots pick no role | a table lookup per USE |
 | Strata locks (Canopy, Vault) | none: bots stay on free strata | one bit a player |
-| Folk and dragons | none: bots own none | capped per player (8 folk, 3 dragons); sent to their owner every tick, to other viewers at the far rate (every 4th tick) |
+| Folk and flyers | none: bots own none | capped per player (8 folk, 3 flyers); sent to their owner every tick, to other viewers at the far rate (every 4th tick) |
 | SCULPT overlay | none | cells change rarely; sent on change, to viewers of the cell |
 | The Host and its pressure | **paid during scoring**: it stands on the hotspot, where the crowd is | its units capped (64), sent as one compact frame a tick to viewers within 155 units, at the far rate past 50; counts toward bytes per player (the tie-break) |
 | POI | none during scoring unless held | a few bits a POI on change |
@@ -321,7 +321,7 @@ in core space.
 | First draft | Why it broke the core | Now |
 | --- | --- | --- |
 | Roles and abilities re-weight USE outcomes | USE must roll `data/core.json`'s odds (checked to 5 sigma); the balance is USE's own total | the odds and balance stay the core's; roles and abilities change Garrison's own effects of an outcome |
-| Riding: the Countess's cell is her dragon's cell; dragons reach places faster | movement is exact: 5 units a tick in the last MOVE's direction | flight is the locked Canopy stratum, unlocked by a tier-2 dragon; same speed, shorter paths; dragons fly escort as units |
+| Riding: the Countess's cell is her flyer's cell; flyers reach places faster | movement is exact: 5 units a tick in the last MOVE's direction | flight is the locked Canopy stratum, unlocked by a sky-ship; same speed, shorter paths; flyers fly escort as units |
 | SCULPT raises and lowers stratum bits of the terrain | the bots load the static map and check terrain and exact movement against it | SCULPT works live on Garrison's overlay and affect only Garrison's effects (pressure, wards, Ports), never MOVE or LAYER |
 | Veil and the Tower slow the Remnant's advance | the hotspot path is fixed: an exact 3,000-unit jump every 60 s from the seed | the Host's strength is its pressure; Veil lowers pressure, the Tower warns 10 s early |
 | The rival force is the Remnant | the operator dislikes the name | the rival Countess's host, "the Host" (a working name; see below); she is a demon lord, one of many, with no Demon Lord above her |
@@ -335,7 +335,7 @@ in core space.
   Vault cells under the fortresses, the hotspot in Shore or Hollow, and the
   core's rule that the crowd can follow every jump (at least 50% of chasers
   within 1.5 radii a second before it).
-- **Caps.** 8 folk, 3 dragons, 64 Host units are starting values, to be set by
+- **Caps.** 8 folk, 3 flyers, 64 Host units are starting values, to be set by
   the paired probe.
 
 ## Gate
@@ -350,4 +350,4 @@ the Host and the POI in the server, the same check still passes 25 of 25, the
 gold check finds no violation, the fault lanes pass, and the paired probe shows
 the Host's cost. The home is fixed; the Host strikes along the seeded route; the
 Port is an expansion; POI are things to defend; flight is the Canopy stratum,
-unlocked by a dragon; no player controls the Host.
+unlocked by a sky-ship; no player controls the Host.

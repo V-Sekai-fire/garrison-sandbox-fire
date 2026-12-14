@@ -7,6 +7,21 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The density-weighted partition balances the crowd (2026-12-14)
+
+RFD66606-6010 spike 004. The world is fine aligned cells (one Morton run each);
+each process owns a contiguous run in Morton order. An even split gives each
+the same cell count; a density-weighted split gives each the same player count
+(cut the Morton-sorted cells where the cumulative player count crosses a
+share). `tools/aoi/density_partition_test.cpp` proves, on a crowd (80% in an
+8x8 region, 20% spread, 20000 players, P=8), the fork-join coefficient of
+variation (stddev/mean of per-process player counts) falls from 0.795 even to
+0.170 weighted (79% lower). Planted: a weighted split that ignores density
+falls back to even and the CV does not fall, caught. A cell is the atomic unit,
+so a crowd denser than a process's share within one cell cannot be split finer
+-- the sim uses a crowd that spans enough cells. Offline and deterministic (the
+`tools/aoi` sim-first rule), no server change; the lean CI job runs it.
+
 ## The one-universe Reduce proved: makima C1 and vector-clock merge (2026-12-14)
 
 RFD66606-6009 spike 006. Two superposition states of one entity reduce under a

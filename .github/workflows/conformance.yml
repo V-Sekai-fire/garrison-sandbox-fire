@@ -439,7 +439,10 @@ jobs:
             "$RUNNER_TEMP/reduce_merge_test"
             "$RUNNER_TEMP/reduce_merge_test" plant-lerp
             "$RUNNER_TEMP/reduce_merge_test" plant-cubic
-            "$RUNNER_TEMP/reduce_merge_test" plant-vclock'
+            "$RUNNER_TEMP/reduce_merge_test" plant-vclock
+            c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/aoi/density_partition_test.cpp "$RUNNER_TEMP/m.o" -o "$RUNNER_TEMP/density_partition_test"
+            "$RUNNER_TEMP/density_partition_test"
+            "$RUNNER_TEMP/density_partition_test" plant'
 
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.

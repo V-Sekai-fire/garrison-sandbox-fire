@@ -7,6 +7,25 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Z-order range decomposition (BIGMIN/LITMAX), formalised (2026-12-14)
+
+The AOI read (step 10b, docs/tick-inventory.md) scans the Morton-sorted world
+for a viewer's square. A `getRange` over the square's code span `[lo, hi]` also
+reads the gaps where the Z-curve leaves the square; BIGMIN and LITMAX (Tropf &
+Herzog 1981) cut the gaps, giving the next in-square code to seek to and the
+last code before a gap. `server/lean/GarrisonZRange.lean` specifies both on
+`uint32_t`, derives LITMAX from BIGMIN by bitwise complement, and emits them as
+C (`server/src/z_range_gen.c`, `z_bigmin`/`z_litmax`) through Trust-Lean's
+proved printer, beside the Morton kernels.
+
+Proved: `WFFunc` and the parse-print round-trip for each emitted function; the
+specification equals the true minimum/maximum over the box, checked exhaustively
+for every 3-bit box and every out-of-box cursor in `[lo, hi]`; the emitted C
+computes the specification, checked exhaustively for every 4-bit `lo`, `hi`,
+`zc`. Not proved: a closed-form 32-bit correctness (the exhaustive gates and the
+runtime brute check in `tools/zrange` stand in). The kernel is not yet wired
+into the server's read path; step 10b is parked (RFD66606-6010).
+
 ## FDB per thread, measured: it steals the tick's cores (2026-12-13)
 
 `run.sh` gains default-off knobs: `FDB_PER_THREAD=1` runs one fdbserver a

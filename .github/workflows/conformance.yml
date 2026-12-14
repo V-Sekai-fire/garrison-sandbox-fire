@@ -162,6 +162,7 @@ jobs:
           PAR: ${{ inputs.par || '9000' }}
           PROFILE: ${{ inputs.profile }}
           GARRISON_NPROC: ${{ inputs.nproc || '1' }}
+          GARRISON_TRACE_DIR: ${{ inputs.nproc != '1' && '/tmp' || '' }}
         run: bash entry/tools/ci/check.sh "$GITHUB_WORKSPACE/entry" 42 ramp
       - if: always()
         uses: actions/upload-artifact@v6

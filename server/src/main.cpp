@@ -53,6 +53,11 @@ int main(int argc, char **argv) {
 	// hashes each client's flow to one process (sticky for a fixed process set) and every port is served by every
 	// process -- no port slicing, no dead process, no proxy hop. Single process (nproc == 1) binds without it.
 	bool reuseport = nproc > 1;
+	// FoundationDB's own client trace (opt-in): GARRISON_TRACE_DIR (or --trace-dir) writes structured per-process
+	// JSON trace files there, so the shared-nothing split's FDB client events (commit errors, timeouts) are legible
+	// per process instead of lost. Unset (the official run): no trace, unchanged. The server's tick line is untouched.
+	const char *td = arg(argc, argv, "--trace-dir", "");
+	std::string trace_dir = (td && *td) ? std::string(td) : (std::getenv("GARRISON_TRACE_DIR") ? std::getenv("GARRISON_TRACE_DIR") : std::string());
 	std::string data = arg(argc, argv, "--data", "data");
 	std::string terrain = arg(argc, argv, "--terrain", "terrain.txt");
 	std::string cluster = arg(argc, argv, "--cluster", "");
@@ -75,7 +80,7 @@ int main(int argc, char **argv) {
 	FdbLayer fdb;
 	int buggify = atoi(arg(argc, argv, "--buggify", "0"));
 	buggify::pct = buggify; // the layer's own sections (buggify.hpp), at the same percent as FDB's client buggify
-	if (!fdb.open(cluster, buggify)) {
+	if (!fdb.open(cluster, buggify, trace_dir)) {
 		fprintf(stderr, "fdb: cannot open the cluster\n");
 		return 1;
 	}

@@ -11,7 +11,7 @@ GITHUB_STEP_SUMMARY=${GITHUB_STEP_SUMMARY:-/dev/null} # off CI, the summary goes
 mkdir -p out
 chmod +x bot/tide-bot
 # WORKDIR: the tree run.sh starts from inside the box (a paired probe also runs a base tree)
-"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED="$SEED" -e PORT=7000 -e GARRISON_FLAGS="${GARRISON_FLAGS:-}" -e GARRISON_NPROC="${GARRISON_NPROC:-1}" -w "${WORKDIR:-/entry}" box bash ./run.sh >out/server.log 2>&1 &
+"$DOCKER" exec -u entrant -e HOME=/home/entrant -e HOTSPOT_SEED="$SEED" -e PORT=7000 -e GARRISON_FLAGS="${GARRISON_FLAGS:-}" -e GARRISON_NPROC="${GARRISON_NPROC:-1}" -e GARRISON_TRACE_DIR="${GARRISON_TRACE_DIR:-}" -w "${WORKDIR:-/entry}" box bash ./run.sh >out/server.log 2>&1 &
 t0=$(date +%s)
 for i in $(seq 1 30); do
 	ss -uln | grep -q ':7000 ' && break
@@ -47,6 +47,7 @@ else
 	bash "$ENTRY/tools/ci/ramp.sh" bot/tide-bot --host 127.0.0.1 --port 7000 --seed "$SEED" --terrain "$ENTRY/terrain.txt" \
 		--step-secs "${STEP_SECS:-60}" --window "${WINDOW:-45}" $RAMP_ARGS --out out/ramp.json >out/bot.log 2>&1 || rc=$?
 fi
+[ -n "${GARRISON_TRACE_DIR:-}" ] && "$DOCKER" exec -u 0 box bash -c "cat ${GARRISON_TRACE_DIR}/trace.*.json 2>/dev/null" >out/client-trace.json || true
 "$DOCKER" exec -u 0 box bash -c 'cat /tmp/garrison-fdb.*/log/*.xml /dev/shm/garrison-fdb.*/log/*.xml 2>/dev/null' | \
 	grep -E 'Type="[A-Za-z]*(Slow|Stall|Delay|Flush|Compaction|Throttl|Overload|Recovery)' >out/fdb-events.xml || true
 if [ -n "${CPU:-}" ]; then

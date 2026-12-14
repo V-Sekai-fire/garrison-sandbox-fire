@@ -7,6 +7,18 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## FoundationDB client trace, opt-in, for the shared-nothing split (2026-12-14)
+
+FoundationDB's own client trace, opt-in and additive: GARRISON_TRACE_DIR (or
+--trace-dir) turns on the FDB client's structured JSON trace
+(fdb_network_set_option TRACE_ENABLE/FORMAT) to that directory, one file a
+process, so the shared-nothing split's client-side commit errors and timeouts
+are legible per process instead of scrambled together. Unset -- the official
+run -- changes nothing: the FDB setup, the server's tick line and every tool
+that parses it stay exactly as they were. The ramp sets it (to /tmp) only when
+nproc>1 and collects the files into its artifact, to diagnose why the
+multi-process ramp collapses.
+
 ## The ramp can run the shared-nothing split (2026-12-14)
 
 The GHA ramp and `tools/ci/check.sh` thread `GARRISON_NPROC` (default 1), so

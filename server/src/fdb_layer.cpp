@@ -83,10 +83,15 @@ void BlockTxn::set_tick(const uint8_t *row, size_t n) {
 	ops_.push_back({false, tuple_key("tick"), std::string((const char *)row, n)});
 }
 
-bool FdbLayer::open(const std::string &cluster_file, int buggify_pct) {
+bool FdbLayer::open(const std::string &cluster_file, int buggify_pct, const std::string &trace_dir) {
 	int v = fdb_get_max_api_version();
 	if (v > FDB_API_VERSION) v = FDB_API_VERSION;
 	if (!check(fdb_select_api_version(v), "select_api_version")) return false;
+	if (!trace_dir.empty()) { // FoundationDB's own client trace, JSON, to the same directory as the server's events
+		const char *fmt = "json";
+		check(fdb_network_set_option(FDB_NET_OPTION_TRACE_ENABLE, (const uint8_t *)trace_dir.data(), (int)trace_dir.size()), "trace_enable");
+		check(fdb_network_set_option(FDB_NET_OPTION_TRACE_FORMAT, (const uint8_t *)fmt, 4), "trace_format");
+	}
 	if (buggify_pct > 0) {
 		// FDB's client buggify: requests fail at random (commit_unknown_result,
 		// transaction_too_old, ...), so every error path in the layer runs. For

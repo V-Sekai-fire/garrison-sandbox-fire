@@ -63,7 +63,7 @@ class FdbLayer {
   public:
 	// Selects the library's own maximum API version, starts the network thread
 	// and opens the cluster file ("" = the default cluster file).
-	bool open(const std::string &cluster_file, int buggify_pct = 0);
+	bool open(const std::string &cluster_file, int buggify_pct = 0, const std::string &trace_dir = "");
 	// Clear the subspace: each run starts a fresh world at tick 0.
 	bool reset();
 	// Commit a tick-sized load (256 rows) every 50 ms until min_s have passed and

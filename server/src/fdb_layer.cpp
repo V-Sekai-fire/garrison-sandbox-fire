@@ -403,25 +403,39 @@ bool FdbLayer::read_world( std::string &out) {
 }
 
 uint32_t FdbLayer::read_bar_min(const char *kind, int nproc) {
-	// One transaction at a fresh read version, one get per process's barrier marker; the minimum is the tick every
-	// process has reached. A missing marker (a process not yet at this tick) reads 0, so the minimum gates on it.
+	// One transaction, one range read over the marker subspace tuple_key(kind), instead of one get a process: the
+	// markers are a contiguous key range (relstore tuples), so N point reads over N round trips become one. The
+	// minimum value is the tick every process has reached; fewer than nproc markers present means a process has not
+	// written yet, so the minimum gates to 0. Assumes a fresh FDB a run (run.sh), so no stale marker for a proc
+	// >= nproc is left behind to lower the minimum.
 	FDBTransaction *tr;
 	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return 0;
 	set_timeout(tr, 1000);
+	std::string lo = tuple_key(kind), hi = netphys::store::strinc(lo);
 	uint32_t mn = UINT32_MAX;
-	for (int p = 0; p < nproc; p++) {
-		std::string k = tuple_key(kind, p);
-		FDBFuture *f = fdb_transaction_get(tr, (const uint8_t *)k.data(), (int)k.size(), 0);
+	int seen = 0;
+	std::string beg = lo;
+	fdb_error_t e = 0;
+	for (int more = 1, iter = 1; more && !e;) {
+		FDBFuture *f = fdb_transaction_get_range(tr, (const uint8_t *)beg.data(), (int)beg.size(), 0, 1, (const uint8_t *)hi.data(),
+		                                         (int)hi.size(), 0, 1, 0, 0, FDB_STREAMING_MODE_WANT_ALL, iter++, 0, 0);
 		wait(f);
-		fdb_bool_t present = 0;
-		const uint8_t *val = nullptr;
-		int len = 0;
-		uint32_t v = 0;
-		if (!fdb_future_get_value(f, &present, &val, &len) && present && len >= 4) std::memcpy(&v, val, 4);
+		const FDBKeyValue *kv;
+		int n = 0;
+		e = fdb_future_get_keyvalue_array(f, &kv, &n, &more);
+		if (!e) {
+			for (int i = 0; i < n; i++) {
+				uint32_t v = 0;
+				if (kv[i].value_length >= 4) std::memcpy(&v, kv[i].value, 4);
+				mn = std::min(mn, v);
+				seen++;
+			}
+			if (n > 0) beg.assign((const char *)kv[n - 1].key, kv[n - 1].key_length), beg += '\0';
+		}
 		fdb_future_destroy(f);
-		mn = std::min(mn, v);
 	}
 	fdb_transaction_destroy(tr);
+	if (e || seen < nproc) return 0; // a read error, or a process has not written its marker: gate the barrier
 	return mn == UINT32_MAX ? 0 : mn;
 }
 

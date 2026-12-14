@@ -81,7 +81,8 @@ kept; a row inside it is checked when it is done.
   StoreTuple and named spaces); expected: not known, measured first. Success:
   conformance 25 of 25 with visibility from the FDB cell-space read, the per-viewer
   read bounded under the tick, only changed rows written.
-  - [ ] #31 reuse hidama-logic-store; world keyed by Morton cell; AOI getRange at the committed version
+  - [ ] #31 reuse hidama-logic-store; world keyed by Morton cell; AOI
+        getRange at the committed version
 
 ## Not decided yet
 

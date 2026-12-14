@@ -3,8 +3,8 @@
 # Actions runs them on every pull request and push to main (.github/workflows/static_checks.yml); `prek install`
 # runs the same set locally. See https://prek.j178.dev.
 
-# The 6007 contract's npm tree and build output.
-exclude = '^(docs/spike/6007-asyncapi-31-contract/|target/)'
+# The 6007 contract's npm tree, the vendored hidama-logic-store subrepo, and build output.
+exclude = '^(docs/spike/6007-asyncapi-31-contract/|third_party/|target/)'
 
 [[repos]]
 repo = "https://github.com/DavidAnson/markdownlint-cli2"

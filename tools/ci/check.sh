@@ -41,9 +41,10 @@ elif [ "$MODE" = probe ]; then # up to PROBE_N, 1,000 every PROBE_STEP_SECS (30:
 	bot/tide-bot --port 7000 --seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" --mode hold \
 		--count "$PROBE_N" --secs 60 --start 1000 --step 1000 --step-secs "${PROBE_STEP_SECS:-30}" >out/bot.log 2>&1 || rc=$?
 else
+	# the one ramp (tools/ci/ramp.sh); a desk run calls the same script. RAMP_ARGS carries this job's --start/--step/--max.
 	# shellcheck disable=SC2086
-	bot/tide-bot --port 7000 --seed "$SEED" --transport udp --terrain "$ENTRY/terrain.txt" \
-		--mode ramp --step-secs "${STEP_SECS:-60}" --window "${WINDOW:-45}" $RAMP_ARGS --out out/ramp.json >out/bot.log 2>&1 || rc=$?
+	bash "$ENTRY/tools/ci/ramp.sh" bot/tide-bot --host 127.0.0.1 --port 7000 --seed "$SEED" --terrain "$ENTRY/terrain.txt" \
+		--step-secs "${STEP_SECS:-60}" --window "${WINDOW:-45}" $RAMP_ARGS --out out/ramp.json >out/bot.log 2>&1 || rc=$?
 fi
 "$DOCKER" exec -u 0 box bash -c 'cat /tmp/garrison-fdb.*/log/*.xml /dev/shm/garrison-fdb.*/log/*.xml 2>/dev/null' | \
 	grep -E 'Type="[A-Za-z]*(Slow|Stall|Delay|Flush|Compaction|Throttl|Overload|Recovery)' >out/fdb-events.xml || true

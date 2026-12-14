@@ -73,7 +73,7 @@ struct Tx {
 
 class Udp {
   public:
-	bool start(const char *bind, uint16_t port, int nports);
+	bool start(const char *bind, uint16_t port, int nports, bool reuseport = false);
 	// Receive and handle datagrams until the monotonic clock reaches deadline_ns.
 	void poll_until(int64_t deadline_ns, NetHandler &h);
 	// One tick's send to one session: queue events, broadcast chunks and rel

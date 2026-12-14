@@ -51,11 +51,10 @@ int main(int argc, char **argv) {
 	int proc = atoi(arg(argc, argv, "--proc", "0"));
 	int nproc = atoi(arg(argc, argv, "--nproc", "1"));
 	if (nproc < 1) nproc = 1;
-	int per = nports / nproc;
-	if (per < 1) per = 1;
-	int base = port + proc * per;
-	int count = (proc >= nproc - 1) ? (nports - proc * per) : per;
-	if (count < 1) count = 1;
+	// The shared-nothing split (RFD66606-6010): every process binds all nports with SO_REUSEPORT, so the kernel
+	// hashes each client's flow to one process (sticky for a fixed process set) and every port is served by every
+	// process -- no port slicing, no dead process, no proxy hop. Single process (nproc == 1) binds without it.
+	bool reuseport = nproc > 1;
 	std::string data = arg(argc, argv, "--data", "data");
 	std::string terrain = arg(argc, argv, "--terrain", "terrain.txt");
 	std::string cluster = arg(argc, argv, "--cluster", "");
@@ -114,9 +113,9 @@ int main(int argc, char **argv) {
 		        r.commits, r.worst_ms, r.settled ? "settled" : "not settled (bind-by reached)");
 	}
 	Udp udp;
-	if (!udp.start("0.0.0.0", (uint16_t)base, count)) return 1;
-	fprintf(stderr, "garrison server [proc %d/%d] on udp %d-%d | hotspot seed %llu | terrain %s (%d layers, free %X, hotspot %X)\n", proc, nproc, base,
-	        base + count - 1, (unsigned long long)seed, terrain.c_str(), map.layers, map.free, map.hot);
+	if (!udp.start("0.0.0.0", (uint16_t)port, nports, reuseport)) return 1;
+	fprintf(stderr, "garrison server [proc %d/%d] on udp %d-%d%s | hotspot seed %llu | terrain %s (%d layers, free %X, hotspot %X)\n", proc, nproc, port,
+	        port + nports - 1, reuseport ? " (SO_REUSEPORT)" : "", (unsigned long long)seed, terrain.c_str(), map.layers, map.free, map.hot);
 	int threads = atoi(arg(argc, argv, "--threads", "0"));
 	if (threads <= 0) { // the cores this process may run on (taskset, cgroups), not the machine's
 		cpu_set_t set;

@@ -7,6 +7,19 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The territory partition tiles exact; halo duplication measured (2026-12-14)
+
+P processes (P a power of 4) each own one aligned quadtree cell; the cells tile
+the world. `tools/aoi/territory_partition_test.cpp` proves the tiling is exact
+(every world cell in exactly one territory) at P = 4, 16, 64, and measures the
+halo duplication -- the sum over processes of each territory grown by the
+160-unit halo (7 cells, exact Morton intervals via `z_box_scan`) over the
+world: 1.07x at P=4, 1.22x at P=16, 1.46x at P=64, the read amplification the
+halo costs as territories shrink (RFD66606-6010's open "halo duplication cost
+at the crowd"). Planted: territories overlapping by one column leave cells not
+covered exactly once, caught. Offline and deterministic (the `tools/aoi`
+sim-first rule), no server change; the lean CI job runs it.
+
 ## The phased concentric halo proved exact, sim-first (2026-12-14)
 
 The outer 50-to-160-unit band is read in four quadrant phases, the due one

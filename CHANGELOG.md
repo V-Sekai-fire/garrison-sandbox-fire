@@ -7,6 +7,24 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The multi-process split moves off zero, but not yet linear (2026-12-14)
+
+The two shared-nothing-split fixes measured together (local ramp, real fdb_c, 4
+game + 4 fdbserver on 16 cores, fd limit raised, seed 42): step_mp no longer
+hard-barriers on peers (it reads the latest committed world as ghosts) and
+every process binds all 16 ports with SO_REUSEPORT. Result: the multi-process
+ramp moves OFF ZERO -- processes now hold players with healthy ticks (worst ~36
+ms, late 0) where it held 0 before -- but it does NOT yet scale: the kernel
+flow-hash spreads connections unevenly across processes (online 304 / 55 / 20 /
+121, not N/P), connections churn (+963 -659 a window), and visibility drops to
+99.6% (near fail 288/25651) because reading last tick's world without a barrier
+misses some cross-process boundary crossings. So this is progress, not a pass:
+the linear design needs viewers partitioned by Morton territory (the proved
+#114 read, each process views its territory + halo read from FDB at a
+consistent version), not kernel flow-hash, and a stable per-tick read version
+to restore 100% visibility. Not merged: it carries a visibility regression
+until the territory read lands.
+
 ## The ramp can run the shared-nothing split (2026-12-14)
 
 The GHA ramp and `tools/ci/check.sh` thread `GARRISON_NPROC` (default 1), so

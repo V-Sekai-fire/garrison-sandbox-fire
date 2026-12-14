@@ -78,7 +78,7 @@ static std::string clean_name(const std::string &name, uint32_t id) {
 	return n;
 }
 
-World::World(uint64_t seed, TerrainMap map, Udp &udp, FdbLayer &fdb, TickPool &pool, int blocks, int reach, bool plant)
+World::World(uint64_t seed, TerrainMap map, Udp &udp, IFdb &fdb, TickPool &pool, int blocks, int reach, bool plant)
     : udp_(udp), fdb_(fdb), pool_(pool), blocks_(blocks < 1 ? 1 : blocks), reach_(reach), plant_(plant), scratch_((size_t)pool.threads()), map_(std::move(map)), rng_{seed ^ 0xA5A55A5ADEADBEEFull ^ now_nanos()},
       start_(MCELLS + 1, 0), stock_(STOCK_GRID * STOCK_GRID, 1.0f), big_(seed, map_),
       server_best_(game().species.size(), 0) {

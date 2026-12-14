@@ -7,6 +7,22 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Territory assignment bounds the per-process working set to 15% vs flow-hash's 106% (2026-12-14)
+
+tools/aoi/territory_assign_test.cpp proves why the ghost AOI filter
+(--territory-read, #127) needs a spatial assignment, not SO_REUSEPORT's
+flow-hash. For a hotspot crowd (20000 players, 70% clustered, 8 processes), it
+measures the mean per-process AOI box (owned players' bounds grown by AOI_KEEP)
+as a fraction of the world: assigning players to the process owning their
+Morton cell gives 14.9% of the world, while flow-hash (a hash of the player id,
+what the connection flow does) gives 105.7% -- a 7x smaller working set,
+because territory-owned players cluster spatially and flow-hashed ones scatter.
+Planted: a territory assignment that ignores position (uses the id hash) blows
+the box back up to 106%, caught. Deterministic, offline, no server change (the
+tools/aoi sim-first rule); the lean CI job runs it. It is the evidence that the
+next step -- assigning viewers by Morton territory, not flow-hash -- is what
+turns #127's filter into the real O(N/P) working set.
+
 ## RFD66606-6010 updated with the multi-process measurements (2026-12-14)
 
 RFD66606-6010 updated with the 2026-12-14 measurements. The z-range

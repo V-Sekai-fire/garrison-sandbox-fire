@@ -7,6 +7,22 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## A flag-gated ghost AOI filter: bound the per-process working set (2026-12-14)
+
+Step toward the linear territory read (RFD66606-6010), flag-gated
+(--territory-read, default off). In the multi-process read, each process now
+materializes only ghosts within its owned players' AOI box (their bounds grown
+by AOI_KEEP), skipping the rest (ghost_skipped counts them) -- the per-process
+ghost working set becomes O(owned + halo) for sim and memory, not the whole
+world. Honest scope: the FDB read is still whole-world here, so this bounds the
+sim/memory half, not the transfer; and it only pays off when a process's
+players are spatially clustered (a Morton-territory viewer assignment), not
+under the current SO_REUSEPORT flow-hash, which scatters a process's players
+across the map so the box is nearly the whole world and ghost_skipped is ~0. It
+is the building block the territory viewer-partition and the cell-range read
+(the next steps) turn into the real O(N/P) win. Off by default, single process
+unchanged.
+
 ## Shuffle-deal the ports across processes, no SO_REUSEPORT: balance solved (2026-12-14)
 
 The shared-nothing split assigns ports without SO_REUSEPORT: the 16 UDP ports

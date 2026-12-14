@@ -1768,8 +1768,26 @@ void World::read_union() {
 				if (row_newer(wt, pwt)) it->second = (const uint8_t *)&buf[o]; // proved unsigned write-tick compare
 			}
 		}
+		// Territory read (step 10b, flag): materialize only ghosts within this process's owned players' AOI box, so the
+		// per-process ghost set is O(owned + halo), not the whole world. The box is the owned players' bounds grown by
+		// AOI_KEEP (a ghost just outside is still kept for hysteresis). The FDB read is still whole-world here; this
+		// bounds the sim/memory working set, the first half of the territory read (the cell-range read is the next step).
+		float bx0 = 1e30f, by0 = 1e30f, bx1 = -1e30f, by1 = -1e30f;
+		if (territory_read_) {
+			for (size_t i = 0; i < alive_.size(); i++)
+				if (alive_[i] && owned_ids_.count(ids_[i])) {
+					bx0 = std::min(bx0, xs_[i] - AOI_KEEP); by0 = std::min(by0, ys_[i] - AOI_KEEP);
+					bx1 = std::max(bx1, xs_[i] + AOI_KEEP); by1 = std::max(by1, ys_[i] + AOI_KEEP);
+				}
+		}
 		for (auto &[id, row] : newest) {
 			if (owned_ids_.count(id)) continue; // our own player: our memory is authoritative
+			if (territory_read_) {
+				float gx, gy;
+				std::memcpy(&gx, row + 8, 4);
+				std::memcpy(&gy, row + 12, 4);
+				if (gx < bx0 || gx > bx1 || gy < by0 || gy > by1) { ghost_skipped++; continue; } // outside our territory box
+			}
 			size_t g = alloc_ghost_slot(id);
 			float x, y;
 			std::memcpy(&x, row + 8, 4);

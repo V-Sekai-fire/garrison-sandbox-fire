@@ -147,7 +147,8 @@ int main(int argc, char **argv) {
 	w.audit_ = atoi(arg(argc, argv, "--audit", "0"));
 	fdb.inject_every = atoi(arg(argc, argv, "--inject-fail", "0"));
 	fdb.no_retry = atoi(arg(argc, argv, "--no-retry", "0")) != 0;
-	fdb.nproc = nproc; // for read_prows's cross-process safe read version
+	fdb.nproc = nproc;
+	w.territory_read_ = atoi(arg(argc, argv, "--territory-read", "0")) != 0; // step 10b: bound ghosts to the owned AOI box // for read_prows's cross-process safe read version
 	fdb.commit_timeout_ms = atoi(arg(argc, argv, "--commit-timeout-ms", "40"));
 	w.send_on_failure_ = atoi(arg(argc, argv, "--send-on-failure", "0")) != 0;
 	w.plant_dup_ = atoi(arg(argc, argv, "--plant-dup", "0")) != 0;

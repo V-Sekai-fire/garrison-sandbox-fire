@@ -427,7 +427,11 @@ jobs:
             "$RUNNER_TEMP/z_box_scan_test" plant
             c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/aoi/halo_read_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" -o "$RUNNER_TEMP/halo_read_test"
             "$RUNNER_TEMP/halo_read_test"
-            "$RUNNER_TEMP/halo_read_test" plant'
+            "$RUNNER_TEMP/halo_read_test" plant
+            c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/aoi/ring_phase_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" -o "$RUNNER_TEMP/ring_phase_test"
+            "$RUNNER_TEMP/ring_phase_test"
+            "$RUNNER_TEMP/ring_phase_test" plant-ring
+            "$RUNNER_TEMP/ring_phase_test" plant-phase'
 
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.

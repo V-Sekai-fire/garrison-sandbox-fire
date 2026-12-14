@@ -7,6 +7,20 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The phased concentric halo proved exact, sim-first (2026-12-14)
+
+The outer 50-to-160-unit band is read in four quadrant phases, the due one
+`(tick & 3)` each tick, with the 50-unit inner box read every tick
+(RFD66606-6010, `tools/aoi`). `tools/aoi/ring_phase_test.cpp` proves, over 843
+aligned territories, that the ring is exact (outer box minus inner, the CSG
+difference, as Morton intervals via `z_box_scan`) and that over any four-tick
+window the inner box plus the four phases read the whole outer box -- no
+neighbour unseen past the window the rules allow. Planted: a ring that keeps
+the inner cells is caught (843 rings not exact), and a three-phase cycle leaves
+a quadrant unread (126,000 cells unseen). Offline and deterministic (the
+`tools/aoi` sim-first rule), no server change; the lean CI job builds and runs
+it.
+
 ## The territory + halo read proved exact, 1.7% of the fallback (2026-12-14)
 
 The step-10b read (RFD66606-6010): a process reads its aligned-cell territory

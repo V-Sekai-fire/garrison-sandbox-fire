@@ -7,6 +7,90 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The order of growth proved: territory read O(N/P), whole-world O(N^2) (2026-12-14)
+
+RFD66606-6010. Scaling the world and the process count together (P = 4^k, each
+a 32-cell aligned territory, world side 2^k*32),
+`tools/aoi/order_growth_test.cpp` counts the per-tick read cells by the proved
+gap-skip intervals. The territory read (each process reads its territory + the
+160-unit halo) costs 1.485 cells per world entity, FLAT across P = 4..256 --
+O(N/P) a process, O(N) total, the order the leaders' 22,000 need. The planted
+whole-world read (today's `read_union`: every process reads all N) costs 4, 16,
+64, 256 per entity -- O(N*P) ~ O(N^2), caught as super-linear. So the territory
+read is not a constant-factor saving but a change of order; it is what lets the
+FDB layer scale by processes. Offline and deterministic (the `tools/aoi`
+sim-first rule), no server change; the lean CI job runs it.
+
+## The density-weighted partition balances the crowd (2026-12-14)
+
+RFD66606-6010 spike 004. The world is fine aligned cells (one Morton run each);
+each process owns a contiguous run in Morton order. An even split gives each
+the same cell count; a density-weighted split gives each the same player count
+(cut the Morton-sorted cells where the cumulative player count crosses a
+share). `tools/aoi/density_partition_test.cpp` proves, on a crowd (80% in an
+8x8 region, 20% spread, 20000 players, P=8), the fork-join coefficient of
+variation (stddev/mean of per-process player counts) falls from 0.795 even to
+0.170 weighted (79% lower). Planted: a weighted split that ignores density
+falls back to even and the CV does not fall, caught. A cell is the atomic unit,
+so a crowd denser than a process's share within one cell cannot be split finer
+-- the sim uses a crowd that spans enough cells. Offline and deterministic (the
+`tools/aoi` sim-first rule), no server change; the lean CI job runs it.
+
+## The one-universe Reduce proved: makima C1 and vector-clock merge (2026-12-14)
+
+RFD66606-6009 spike 006. Two superposition states of one entity reduce under a
+time-vector (vector-clock) order; the transform operator is makima (modified
+Akima, `Predict.lean`'s tangent). `tools/aoi/reduce_merge_test.cpp` (a
+self-contained reference makima for the proof; production makima is
+godot-fabric / bone-kernels) proves, over 10 keyframe banks, that makima
+interpolation is C1 (slope continuous at every keyframe, max jump 0 -- no jerk)
+and overshoot-free on monotone keyframes (a step becomes a smoothstep), the
+time-vector merge is No-op / Replace / Merge and lossless, and a degree-one
+entity reduces to the identity. Planted: a scalar-lerp reduce shows jerk (slope
+jump 17), a Catmull-Rom cubic overshoots the step (0.07), and a concurrent pair
+resolved as Replace loses an update. Offline and deterministic (the `tools/aoi`
+sim-first rule), no server change; the lean CI job runs it.
+
+## The territory partition tiles exact; halo duplication measured (2026-12-14)
+
+P processes (P a power of 4) each own one aligned quadtree cell; the cells tile
+the world. `tools/aoi/territory_partition_test.cpp` proves the tiling is exact
+(every world cell in exactly one territory) at P = 4, 16, 64, and measures the
+halo duplication -- the sum over processes of each territory grown by the
+160-unit halo (7 cells, exact Morton intervals via `z_box_scan`) over the
+world: 1.07x at P=4, 1.22x at P=16, 1.46x at P=64, the read amplification the
+halo costs as territories shrink (RFD66606-6010's open "halo duplication cost
+at the crowd"). Planted: territories overlapping by one column leave cells not
+covered exactly once, caught. Offline and deterministic (the `tools/aoi`
+sim-first rule), no server change; the lean CI job runs it.
+
+## The phased concentric halo proved exact, sim-first (2026-12-14)
+
+The outer 50-to-160-unit band is read in four quadrant phases, the due one
+`(tick & 3)` each tick, with the 50-unit inner box read every tick
+(RFD66606-6010, `tools/aoi`). `tools/aoi/ring_phase_test.cpp` proves, over 843
+aligned territories, that the ring is exact (outer box minus inner, the CSG
+difference, as Morton intervals via `z_box_scan`) and that over any four-tick
+window the inner box plus the four phases read the whole outer box -- no
+neighbour unseen past the window the rules allow. Planted: a ring that keeps
+the inner cells is caught (843 rings not exact), and a three-phase cycle leaves
+a quadrant unread (126,000 cells unseen). Offline and deterministic (the
+`tools/aoi` sim-first rule), no server change; the lean CI job builds and runs
+it.
+
+## The territory + halo read proved exact, 1.7% of the fallback (2026-12-14)
+
+The step-10b read (RFD66606-6010): a process reads its aligned-cell territory
+grown by the 160-unit halo (7 cells). `tools/aoi/halo_read_test.cpp` proves,
+over 843 aligned territories (sides 16, 32, 64, grid edges clamped), that the
+proved interval decomposition (`z_box_scan` intervals -> `z_bigmin`) covers the
+grown box exactly, misses 0 cells within the required halo, and reads 1,098,576
+cells against the smallest enclosing aligned quadtree cell's 65,983,488 -- 1.7
+%, the saving the exact z-range buys over the enclosing-cell fallback the RFD
+took before BIGMIN was proved. A planted too-small halo (grow 6) is caught
+(106,512 cells missed). Offline and deterministic (the `tools/aoi` sim-first
+rule), no server change; the lean CI job builds and runs it.
+
 ## The halo box as its exact Morton runs: the proved BIGMIN wired (2026-12-14)
 
 The concentric-halo AOI read (`tools/aoi`, RFD66606-6010) reads a viewer's

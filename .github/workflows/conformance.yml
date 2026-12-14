@@ -7,7 +7,7 @@
 #   invariant  a normal run is conformant and the audit's invariants hold: no lost, stale or split player (the lane
 #              tools/lanes names control).
 # A pull request that changes the server or how it is built and run also runs the official conformance check (200
-# players, 120 s) on four of round 2's crowd classes (gate); the lanes check seed 1 for 65 s.
+# players, 120 s) on two of round 2's crowd classes (gate); the lanes check seed 1 for 65 s.
 # The ramp runs on such a pull request too, up to 40,000 to see the most it holds, and passes at par: the last winning
 # entry's ramp on this runner (6,000; the server and the bots share one 4-vCPU runner). The Lean build and the braid run only when
 # their files change. A pull request that changes none of these (docs only) runs only `changes`; a push to
@@ -340,7 +340,7 @@ jobs:
           echo "braid=$(grep -qE '^(tools/braid/|flake\.(nix|lock)$)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
           echo "server=$(grep -qE '^(server/|run\.sh$|build\.sh$|install\.sh$|setup\.sh$|flake\.(nix|lock)$|\.github/workflows/conformance\.yml$|tools/(ci|lanes|gold)/)' <<<"$d" && echo true || echo false)" >>"$GITHUB_OUTPUT"
 
-  # The official conformance check (200 players, 120 s) on four of round 2's crowd classes, on pull requests
+  # The official conformance check (200 players, 120 s) on two of round 2's crowd classes, on pull requests
   # that change the server or how it is built and run; the lanes above run seed 1 only, 65 s.
   gate:
     needs: [tide-bot, changes]
@@ -350,11 +350,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Four of round 2's crowd classes, not all eight: class 1 (seed 3,
-        # top split), class 4 (seed 44, deepest split level), class 8 (seed 2,
-        # an x and a y split crossing in the crowd) and class 7 (seed 19,
-        # interior control). Covers the structural range at half the runners.
-        seed: [3, 44, 2, 19]
+        # Two of round 2's crowd classes, not all eight: class 8 (seed 2, an
+        # x=1250 and a y split crossing in the crowd, the hardest structural
+        # case) and class 7 (seed 19, interior control, 400+ from every split).
+        # The hardest case and a baseline; the frontier probe sweeps all eight.
+        seed: [2, 19]
     steps:
       - uses: actions/checkout@v5
         with:

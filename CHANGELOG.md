@@ -7,6 +7,19 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The territory + halo read proved exact, 1.7% of the fallback (2026-12-14)
+
+The step-10b read (RFD66606-6010): a process reads its aligned-cell territory
+grown by the 160-unit halo (7 cells). `tools/aoi/halo_read_test.cpp` proves,
+over 843 aligned territories (sides 16, 32, 64, grid edges clamped), that the
+proved interval decomposition (`z_box_scan` intervals -> `z_bigmin`) covers the
+grown box exactly, misses 0 cells within the required halo, and reads 1,098,576
+cells against the smallest enclosing aligned quadtree cell's 65,983,488 -- 1.7
+%, the saving the exact z-range buys over the enclosing-cell fallback the RFD
+took before BIGMIN was proved. A planted too-small halo (grow 6) is caught
+(106,512 cells missed). Offline and deterministic (the `tools/aoi` sim-first
+rule), no server change; the lean CI job builds and runs it.
+
 ## The halo box as its exact Morton runs: the proved BIGMIN wired (2026-12-14)
 
 The concentric-halo AOI read (`tools/aoi`, RFD66606-6010) reads a viewer's

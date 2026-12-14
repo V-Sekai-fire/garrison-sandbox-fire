@@ -7,6 +7,22 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Shuffle-deal the ports across processes, no SO_REUSEPORT: balance solved (2026-12-14)
+
+The shared-nothing split assigns ports without SO_REUSEPORT: the 16 UDP ports
+are shuffled by a fixed seed (SplitMix64 Fisher-Yates, identical in every
+process) and dealt round-robin to the nproc pinned processes, so each owns a
+disjoint, decorrelated set of ports. This is FoundationDB's own model -- Flow's
+Net2 binds one socket a process on a distinct port, never sharing a port across
+processes -- applied to the challenge's fixed 16 ports. Measured (local
+nproc=4, 16 cores, fd raised): load is now even, ~768 players a process (3072
+total) where the earlier flow-hash left one process with everything and the
+rest near zero, and the no-bind baseline collapsed to a single process serving
+~2000. Balance is solved. The ramp still fails on over-sharing (~10%) and
+dropped connections, which is the whole-world read (each process materializes
+every player), not the socket layer -- bounded next by the territory read.
+Single process (nproc=1) binds all ports, unchanged.
+
 ## A non-blocking consistent read: visibility back to 100% without the barrier (2026-12-14)
 
 Fixing the visibility regression the barrier removal caused, without a barrier

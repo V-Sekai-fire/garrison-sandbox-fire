@@ -83,26 +83,27 @@ uint64_t Udp::cookie(const sockaddr_in6 &a, uint64_t nonce, uint64_t ep) const {
 	return mix(h ^ ep);
 }
 
-bool Udp::start(const char *bind, uint16_t port, int nports, bool reuseport) {
+bool Udp::start(const char *bind, uint16_t port, int nports) {
+	std::vector<int> offs;
+	for (int i = 0; i < nports; i++) offs.push_back(i);
+	return start_ports(bind, port, offs);
+}
+
+bool Udp::start_ports(const char *bind, uint16_t base, const std::vector<int> &offsets) {
 	std::random_device rd;
 	secret_[0] = ((uint64_t)rd() << 32) | rd();
 	secret_[1] = ((uint64_t)rd() << 32) | rd();
 	t0_ = now_ns();
 	ep_ = epoll_create1(0);
-	for (int i = 0; i < nports; i++) {
+	for (size_t oi = 0; oi < offsets.size(); oi++) {
+		int i = offsets[oi];
 		int s = socket(AF_INET6, SOCK_DGRAM | SOCK_NONBLOCK, 0);
 		if (s < 0) return false;
 		int v6only = 0; // IPv4 and IPv6 on one socket
 		setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY, &v6only, sizeof v6only);
-		if (reuseport) { // the shared-nothing split (RFD66606-6010): every process binds all 16 ports, the kernel
-			// hashes each client's flow (its source) to one process, sticky for a fixed process set, so a client's
-			// packets never split across processes and every port is served by every process -- no proxy, no hop.
-			int one = 1;
-			setsockopt(s, SOL_SOCKET, SO_REUSEPORT, &one, sizeof one);
-		}
 		sockaddr_in6 a{};
 		a.sin6_family = AF_INET6;
-		a.sin6_port = htons((uint16_t)(port + i));
+		a.sin6_port = htons((uint16_t)(base + i));
 		in_addr v4{};
 		if (inet_pton(AF_INET, bind, &v4) == 1) {
 			if (v4.s_addr == htonl(INADDR_ANY)) a.sin6_addr = in6addr_any;
@@ -115,8 +116,11 @@ bool Udp::start(const char *bind, uint16_t port, int nports, bool reuseport) {
 			return false;
 		}
 		if (::bind(s, (sockaddr *)&a, sizeof a) < 0) {
-			perror("bind");
-			return false;
+			// No even split: every process tries every port, no SO_REUSEPORT, so only the first process to bind a
+			// port gets it (EADDRINUSE for the rest). Skip the port instead of aborting -- this is the deliberately
+			// unbalanced baseline ("how bad is it"): proc 0 grabs all the ports, the others serve almost nothing.
+			::close(s);
+			continue;
 		}
 		setsockopt(s, SOL_SOCKET, SO_SNDBUF, &SOCK_BUF, sizeof SOCK_BUF);
 		setsockopt(s, SOL_SOCKET, SO_RCVBUF, &SOCK_BUF, sizeof SOCK_BUF);
@@ -125,7 +129,7 @@ bool Udp::start(const char *bind, uint16_t port, int nports, bool reuseport) {
 		setsockopt(s, IPPROTO_IPV6, IPV6_MTU_DISCOVER, &df6, sizeof df6);
 		epoll_event ev{};
 		ev.events = EPOLLIN;
-		ev.data.u32 = (uint32_t)i;
+		ev.data.u32 = (uint32_t)socks_.size(); // dense socket index (socks_ pushed below), not the port offset
 		epoll_ctl(ep_, EPOLL_CTL_ADD, s, &ev);
 		socks_.push_back(s);
 	}

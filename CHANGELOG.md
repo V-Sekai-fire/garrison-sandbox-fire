@@ -7,6 +7,16 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Remove the Godot client, to revisit later (2026-12-14)
+
+Remove the Godot client (client/): the project, scenes and scripts (main,
+crowd, net, figures, the colour-chart tool). It is a visualization/diorama
+client, not part of the server build, run, or conformance -- build.sh, run.sh,
+install.sh and CI never reference it -- so deleting it does not affect the
+scoring entry. Removed to keep the tree focused on the server; the design notes
+that describe it (docs/client-diorama-look.md and others) stay as the record,
+and it can be restored from history when revisited.
+
 ## Why the barrier removal desynced, and the Age-of-Empires fixed-delay fix (2026-12-14)
 
 Why removing the two-phase barrier desynced the multi-process tick (measured at

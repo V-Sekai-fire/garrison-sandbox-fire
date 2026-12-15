@@ -477,11 +477,11 @@ jobs:
             c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/aoi/ghost_predict_test.cpp -o "$RUNNER_TEMP/ghost_predict_test"
             "$RUNNER_TEMP/ghost_predict_test"
             "$RUNNER_TEMP/ghost_predict_test" plant
-            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include -c tools/spike/sim_fdb_compile.cpp -o "$RUNNER_TEMP/sim_fdb_compile.o"
+            c++ -std=c++20 -O2 -Wall -Werror -I server/src -I"$LOGIC_STORE_INCLUDE" -c tools/spike/sim_fdb_compile.cpp -o "$RUNNER_TEMP/sim_fdb_compile.o"
             cc -std=c11 -O2 -Wall -Werror -c tools/spike/territory_tick.c -o "$RUNNER_TEMP/tt.o"
             cc -std=c11 -O2 -Wall -Werror -DAOI_Q=9000 -c tools/spike/territory_tick.c -o "$RUNNER_TEMP/ttp.o"
-            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include tools/spike/territory_tick_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" "$RUNNER_TEMP/tt.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_tick_test"
-            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include tools/spike/territory_tick_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" "$RUNNER_TEMP/ttp.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_tick_test_plant"
+            c++ -std=c++20 -O2 -Wall -Werror -I server/src -I"$LOGIC_STORE_INCLUDE" tools/spike/territory_tick_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" "$RUNNER_TEMP/tt.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_tick_test"
+            c++ -std=c++20 -O2 -Wall -Werror -I server/src -I"$LOGIC_STORE_INCLUDE" tools/spike/territory_tick_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" "$RUNNER_TEMP/ttp.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_tick_test_plant"
             "$RUNNER_TEMP/territory_tick_test"
             "$RUNNER_TEMP/territory_tick_test_plant" plant
             c++ -std=c++20 -O2 -Wall -Werror tools/spike/territory_hyst_test.cpp "$RUNNER_TEMP/tt.o" -o "$RUNNER_TEMP/territory_hyst_test"
@@ -489,10 +489,10 @@ jobs:
             c++ -std=c++20 -O2 -Wall -Werror tools/spike/territory_hyst_test.cpp "$RUNNER_TEMP/ttk.o" -o "$RUNNER_TEMP/territory_hyst_test_plant"
             "$RUNNER_TEMP/territory_hyst_test"
             "$RUNNER_TEMP/territory_hyst_test_plant" plant
-            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include tools/spike/territory_capstone_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_capstone_test"
+            c++ -std=c++20 -O2 -Wall -Werror -I server/src -I"$LOGIC_STORE_INCLUDE" tools/spike/territory_capstone_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_capstone_test"
             "$RUNNER_TEMP/territory_capstone_test"
             "$RUNNER_TEMP/territory_capstone_test" plant
-            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include tools/spike/territory_bus_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_bus_test"
+            c++ -std=c++20 -O2 -Wall -Werror -I server/src -I"$LOGIC_STORE_INCLUDE" tools/spike/territory_bus_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_bus_test"
             "$RUNNER_TEMP/territory_bus_test"
             "$RUNNER_TEMP/territory_bus_test" plant'
 

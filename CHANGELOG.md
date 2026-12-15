@@ -7,6 +7,17 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Unship four unused tools (usd, validate, wire, capacity) (2026-12-15)
+
+Unship four unused tools (orphaned, zero references in build/run/CI/docs):
+tools/usd (FBX->OpenUSD converter, tied to the removed Godot client),
+tools/validate (early FDB bring-up L1/L2 scripts, superseded by the lanes/CI),
+tools/wire (loopback wire-level profiling, superseded by tools/fly profiling),
+and tools/capacity (a gdrel capacity model, superseded by
+tools/aoi/capacity_scaling_test). Restorable from git history, so the seed corn
+is preserved; this removes dead tooling mass. tools/web is kept
+(flake-referenced).
+
 ## Pull hidama-logic-store as a flake input, drop the vendored subrepo (2026-12-15)
 
 Extract hidama-logic-store from a vendored git-subrepo (third_party/) to a nix

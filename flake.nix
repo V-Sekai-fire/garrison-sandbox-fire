@@ -236,7 +236,9 @@
       devShells.${system} = {
       lean = pkgs.mkShell {
         name = "garrison-lean";
-        packages = [ lean leanSeed pkgs.git pkgs.curl ];
+        # foundationdb: the lean job also compiles the fdb_c-linked sim tests (territory_bus,
+        # capstone, tick -> fdb_layer.cpp), which need fdb_c.h and -lfdb_c.
+        packages = [ lean leanSeed pkgs.git pkgs.curl foundationdb ];
         LOGIC_STORE_INCLUDE = "${hidama-logic-store}/include";
       };
       # The challenge's harness (tide-bot, crates/bridge in the challenge repository) is Rust: cargo and rustc

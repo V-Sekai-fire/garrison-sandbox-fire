@@ -18,13 +18,11 @@ in `docs/`:
   flake and client. The register is `docs/rfd/SERIALS.md` (this repository
   allocates 6NNN serials).
 - `docs/spike/`: spike 6007 (AsyncAPI contract). `build.sh` does not build it.
-- `third_party/hidama-logic-store/`: V-Sekai-fire/hidama-logic-store
-  (relstore), a git subrepo, header-only; the FDB tuple layer and named
-  spaces the server's keys use (`#include <logicstore/StoreTuple.h>`,
-  `build.sh` adds `-Ithird_party/hidama-logic-store/include`). It is also
-  vendored inside the `hidama-logic-language` flake input; kept as a subrepo
-  here so the C++ build does not reach into that input's layout. Update with
-  `git subrepo pull submissions/garrison-sandbox-fire/third_party/hidama-logic-store`.
+- `hidama-logic-store` (V-Sekai-fire/hidama-logic-store, relstore): header-only,
+  the FDB tuple layer and named spaces the server's keys use (`#include
+  <logicstore/StoreTuple.h>`). Pulled as a nix flake input (not vendored); the
+  devShell exposes its include dir as `LOGIC_STORE_INCLUDE` and `build.sh` adds
+  `-I$LOGIC_STORE_INCLUDE`. Update by bumping the flake input pin.
 - `docs/tech-inventory.md`: every technology in the plan, its state and whether
   a check validated it; `CHANGELOG.md` records the validation frontier.
 

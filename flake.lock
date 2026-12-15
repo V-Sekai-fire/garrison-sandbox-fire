@@ -34,6 +34,23 @@
         "type": "github"
       }
     },
+    "hidama-logic-store": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797008764,
+        "narHash": "sha256-Oz/XtZItv6FevGDUtPCZanx3WuLAC8Z+1+lYkxH6szg=",
+        "owner": "V-Sekai-fire",
+        "repo": "hidama-logic-store",
+        "rev": "90f771b5d17c6837b87844ce4c70ca1068c3eef6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "V-Sekai-fire",
+        "repo": "hidama-logic-store",
+        "rev": "90f771b5d17c6837b87844ce4c70ca1068c3eef6",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1796840808,
@@ -54,6 +71,7 @@
       "inputs": {
         "hidama-flowrv": "hidama-flowrv",
         "hidama-logic-language": "hidama-logic-language",
+        "hidama-logic-store": "hidama-logic-store",
         "nixpkgs": "nixpkgs"
       }
     }

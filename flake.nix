@@ -15,9 +15,15 @@
       url = "github:V-Sekai-fire/hidama-flowrv/4cceee2c4a7a20e95455684830fbeaebd408cca0";
       flake = false;
     };
+    # hidama-logic-store (RFD66606-6003): the FDB tuple-key/store header (netphys::store)
+    # the server and sim use; pulled as a flake input instead of a vendored subrepo.
+    hidama-logic-store = {
+      url = "github:V-Sekai-fire/hidama-logic-store/90f771b5d17c6837b87844ce4c70ca1068c3eef6";
+      flake = false;
+    };
   };
 
-  outputs = { self, nixpkgs, hidama-logic-language, hidama-flowrv, ... }:
+  outputs = { self, nixpkgs, hidama-logic-language, hidama-flowrv, hidama-logic-store, ... }:
     let
       system = "x86_64-linux";
       pkgs = nixpkgs.legacyPackages.${system};
@@ -231,6 +237,7 @@
       lean = pkgs.mkShell {
         name = "garrison-lean";
         packages = [ lean leanSeed pkgs.git pkgs.curl ];
+        LOGIC_STORE_INCLUDE = "${hidama-logic-store}/include";
       };
       # The challenge's harness (tide-bot, crates/bridge in the challenge repository) is Rust: cargo and rustc
       # from the pinned nixpkgs, to build and run the bots against the entry on a desk. Kept out of the default
@@ -243,6 +250,7 @@
         name = "garrison-devshell";
         packages = [ foundationdb godot gdrel flowrv pkgs.ninja ];
         GDREL_GUEST = "${gdrelGuest}/lib/vkr_guest.elf";
+        LOGIC_STORE_INCLUDE = "${hidama-logic-store}/include";
         SLANG_INCLUDE = "${slangInclude}/include";
         GODOT_WEB_TEMPLATE = godotWebTemplate;
         GODOT_VRM = godotVrm;

@@ -16,7 +16,7 @@ static bool check(fdb_error_t e, const char *what) {
 	return e == 0;
 }
 
-// Keys are relstore's FDB string tuples (third_party/hidama-logic-store): each element a 0x02-prefixed, 0x00-escaped
+// Keys are relstore's FDB string tuples (hidama-logic-store flake input): each element a 0x02-prefixed, 0x00-escaped
 // byte string, so any FDB client reads them. An integer is one element of 8 big-endian bytes, so a numeric range
 // (a block, a cell, a Morton range for an AOI) is a contiguous key range.
 static void put_str(std::string &k, const char *s) { netphys::store::encodeElement(k, netphys::ByteView(s)); }

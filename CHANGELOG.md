@@ -7,6 +7,18 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Pull hidama-logic-store as a flake input, drop the vendored subrepo (2026-12-15)
+
+Extract hidama-logic-store from a vendored git-subrepo (third_party/) to a nix
+flake input, pulled like hidama-logic-language/gdrel. The flake exposes its FDB
+tuple-key header dir as LOGIC_STORE_INCLUDE in the default and lean devShells
+(realised at install.sh time, into /opt/garrison/devshell.sh); build.sh and the
+lean CI steps use $LOGIC_STORE_INCLUDE instead of
+-Ithird_party/hidama-logic-store/include. The vendored copy is deleted
+(third_party/ now empty). Verified: the server builds offline through the flake
+path. Reduces repo mass (the vendored library copy) while keeping the
+dependency, and lets V-Sekai-fire/hidama-logic-store version independently.
+
 ## Reduce mass: drop two subsumed sim tests + CI dedup + md fix (2026-12-15)
 
 Reduce mass: delete two subsumed sim tests --

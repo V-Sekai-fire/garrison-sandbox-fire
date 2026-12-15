@@ -100,19 +100,34 @@ territorial orders are proven in sim but not yet in a live conformant server
 (#147). The player number between 9,000 and the NIC wall is the missing
 measurement.
 
-## Ceilings on the scored box
+## Ceilings on the scored box (dead-reckoning aware)
 
-| bound | model                                                   | ceiling  |
-| ----- | ------------------------------------------------------- | -------- |
-| NIC   | `sqrt(1.5625 GB/s * 22,500 / 67.9 KB)`                  | ~22,750  |
-| CPU   | `N*c(N) = 240 vCPU-ms` usable; `c` the per-player cost  | set by c |
+Let `K` = the average ticks between a player's keyframes (a trajectory change --
+the conic/arc or gait changes). O(N)-every-tick is `K = 1`; dead reckoning with
+conic/arc prediction raises `K` (a coasting, orbiting, or ballistic player
+keyframes only when its conic changes). Both walls move out with `K`:
 
-Per-player cost `c(N) = a + b*N`: leader 6.38 us at 20,000 (CPU ceiling ~30,000,
-so NIC binds first); our clean-box estimate ~10 us at 8,000 (~16,000); target
-5.5 us at 8,000 (22,750, the NIC bound). Dead reckoning lowers `c` by not
-re-encoding coasting players; smaller rows and AVX-512 (on the box, not our
-desk) lower it further.
+| bound | at K=1 (leaders today) | with dead reckoning          | scaling   |
+| ----- | ---------------------- | ---------------------------- | --------- |
+| NIC   | ~22,750                | `~22,750 * sqrt(K)`          | `sqrt(K)` |
+| CPU   | ~16,000-30,000 (by c)  | rises ~linearly in K, to the visibility floor | `~K` |
 
+The NIC wall is `N_net = sqrt(1.5625 GB/s * 22,500 / (67.9 KB / K))`: bytes a
+player a second fall ~`1/K` when a keyframe is sent every `K` ticks instead of
+every tick, so `N_net` grows as `sqrt(K)` -- `K=4 -> ~45,000`, `K=9 -> ~68,000`.
+The CPU wall rises ~linearly in `K` (process `delta = N/K` keyframes a tick), up
+to the visibility floor: enters/leaves and per-viewer AOI maintenance are not
+fully escaped by prediction, so beyond some `K` that floor, not keyframe churn,
+binds.
+
+Honest caveats: `K` is game-dependent (how often players really change
+trajectory) and MUST be measured, not assumed; the conic predictor must stay
+byte-exact to the authoritative sim for the keyframe to be skippable; and the
+incremental-visibility floor is unquantified here. So dead reckoning moves the
+ceilings from ~22,750 toward `22,750*sqrt(K)` with a real but unmeasured `K` --
+the estimate to confirm live (#147), not bank. Per-player cost `c` and row bytes
+still set the `K=1` anchor (leader 6.38 us at 20,000; our estimate ~10 us at
+8,000; target 5.5 us).
 ## Deployment target
 
 One `c6in.2xlarge`: `run.sh` with `GARRISON_NPROC=8` (one game process a vCPU,

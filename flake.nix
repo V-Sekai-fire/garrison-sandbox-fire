@@ -3,13 +3,13 @@
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # vsrel (RFD66606-6005): the relational logic language, its compiler and
+    # gdrel (RFD66606-6005): the relational logic language, its compiler and
     # runtime. It has no flake of its own; flake.lock pins the commit.
     hidama-logic-language = {
-      url = "github:V-Sekai-fire/hidama-logic-language/b8c986719726543b6b940f03ab96a30964b713a5";
+      url = "github:V-Sekai-fire/hidama-logic-language/02cc2b470c75201d11eda2fbb385d8649a4292a6";
       flake = false;
     };
-    # FlowRV: the deterministic RV64GC interpreter that runs vsrel's guest
+    # FlowRV: the deterministic RV64GC interpreter that runs gdrel's guest
     # (vkr_flowrv), for the offline jobs; nothing in the tick runs on it.
     hidama-flowrv = {
       url = "github:V-Sekai-fire/hidama-flowrv/4cceee2c4a7a20e95455684830fbeaebd408cca0";
@@ -50,7 +50,7 @@
           cp -a root/usr/include/foundationdb $out/include/
         '';
       };
-      # vsrel (RFD66606-6005, 6002): hidama-logic-language's compiler and runtime.
+      # gdrel (RFD66606-6005, 6002): hidama-logic-language's compiler and runtime.
       # The runtime's KanrenSlang kernel includes Slang's C++ prelude, so the
       # release hidama-logic-language's CI pins provides its headers.
       slangInclude = pkgs.runCommand "slang-2026.21-include" {
@@ -64,35 +64,35 @@
       '';
       relations = "${hidama-logic-language}/relations";
       rtFlags = "-std=c++17 -O2 -Wall -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -fno-exceptions -fno-rtti -I${slangInclude}/include";
-      # The native tools, as relations/tests/build.sh builds them: vsrel_to_json
-      # (.vsrel to graph JSON), vkrc (graph JSON to goal bytecode, or into a copy
+      # The native tools, as relations/tests/build.sh builds them: gdrel_to_json
+      # (.gdrel to graph JSON, compiler now gdrel.cpp), vkrc (graph JSON to goal bytecode, or into a copy
       # of the guest ELF) and vkr_native, the same runtime as the guest with the
       # same fixed heap: a search that needs more is cut into pieces by its
       # driver (tools/braid/pieces.py), never given more.
-      vsrel = pkgs.stdenv.mkDerivation {
-        pname = "vsrel";
-        version = "b8c9867";
+      gdrel = pkgs.stdenv.mkDerivation {
+        pname = "gdrel";
+        version = "02cc2b4";
         dontUnpack = true;
         buildPhase = ''
-          g++ -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -DVSREL_MAIN ${relations}/compiler/vsrel.cpp -o vsrel_to_json
+          g++ -std=c++17 -O2 -Wall -fno-exceptions -fno-rtti -DGDREL_MAIN ${relations}/compiler/gdrel.cpp -o gdrel_to_json
           g++ -std=c++17 -O2 -Wall ${relations}/compiler/vkrc.cpp -o vkrc
           g++ ${rtFlags} -DVKR_NATIVE ${relations}/runtime/vkr_runtime.cpp -o vkr_native
         '';
         installPhase = ''
-          install -Dm755 -t $out/bin vsrel_to_json vkrc vkr_native
+          install -Dm755 -t $out/bin gdrel_to_json vkrc vkr_native
         '';
       };
-      # vsrel-guest: the runtime as an RV64gc static ELF with no libc, for FlowRV
+      # gdrel-guest: the runtime as an RV64gc static ELF with no libc, for FlowRV
       # and godot-sandbox; vkrc writes a program's bytecode into a copy of it.
       rv = pkgs.pkgsCross.riscv64.buildPackages.gcc;
-      vsrelGuest = pkgs.runCommand "vsrel-guest-b8c9867" { nativeBuildInputs = [ rv pkgs.file ]; } ''
+      gdrelGuest = pkgs.runCommand "gdrel-guest-02cc2b4" { nativeBuildInputs = [ rv pkgs.file ]; } ''
         riscv64-unknown-linux-gnu-g++ ${rtFlags} -fno-threadsafe-statics -march=rv64gc -mabi=lp64d \
           -fno-builtin -fno-pie -no-pie -static -nostdlib -ffp-contract=off -fno-stack-protector \
           -o vkr_guest.elf ${relations}/runtime/vkr_runtime.cpp -lgcc
         file vkr_guest.elf | grep -q 'ELF 64-bit LSB executable, UCB RISC-V, RVC, double-float ABI.*statically linked'
         install -Dm755 vkr_guest.elf $out/lib/vkr_guest.elf
       '';
-      # vkr_flowrv: runs a vsrel guest ELF (vkrc's output) on FlowRV, as
+      # vkr_flowrv: runs a gdrel guest ELF (vkrc's output) on FlowRV, as
       # relations/tests/build.sh builds it beside hidama-flowrv's include directory.
       flowrv = pkgs.stdenv.mkDerivation {
         pname = "vkr-flowrv";
@@ -218,12 +218,12 @@
       };
     in
     {
-      packages.${system} = { inherit foundationdb godot godotWebTemplate godotVrm godetteVrm vsrel flowrv lean leanSeed; vsrel-guest = vsrelGuest; };
+      packages.${system} = { inherit foundationdb godot godotWebTemplate godotVrm godetteVrm gdrel flowrv lean leanSeed; gdrel-guest = gdrelGuest; };
       # install.sh realises this shell once as root and writes its environment
       # for build.sh and run.sh: g++ (the stdenv's), ninja (build.sh drives
       # a build.ninja), FoundationDB 8.0.1's client
-      # library and headers, fdbserver/fdbcli for run.sh's own cluster, and vsrel
-      # (vsrel_to_json, vkrc, vkr_native; VSREL_GUEST names the RV64gc guest ELF,
+      # library and headers, fdbserver/fdbcli for run.sh's own cluster, and gdrel
+      # (gdrel_to_json, vkrc, vkr_native; GDREL_GUEST names the RV64gc guest ELF,
       # which vkr_flowrv runs on FlowRV).
       # The Lean tools for server/lean (CI's lean job, the desk), kept out of the default shell, which install.sh
       # realises on the scoring box: the box needs no Lean.
@@ -241,8 +241,8 @@
       };
       default = pkgs.mkShell {
         name = "garrison-devshell";
-        packages = [ foundationdb godot vsrel flowrv pkgs.ninja ];
-        VSREL_GUEST = "${vsrelGuest}/lib/vkr_guest.elf";
+        packages = [ foundationdb godot gdrel flowrv pkgs.ninja ];
+        GDREL_GUEST = "${gdrelGuest}/lib/vkr_guest.elf";
         SLANG_INCLUDE = "${slangInclude}/include";
         GODOT_WEB_TEMPLATE = godotWebTemplate;
         GODOT_VRM = godotVrm;

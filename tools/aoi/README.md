@@ -1,8 +1,8 @@
 # Sub-sims, halos and the phased scan: parked 2026-12-12
 
 Goal: hold the leaderboard's 25,000 players (the peer's count) on the one
-scoring box, one world, by cutting the work per tick. Simmed in vsrel before any
-server change: `tools/aoi/check.sh <vsrel build>` (`nix build .#vsrel`; its
+scoring box, one world, by cutting the work per tick. Simmed in gdrel before any
+server change: `tools/aoi/check.sh <gdrel build>` (`nix build .#gdrel`; its
 `bin/` holds the tools), about 6 minutes, every boundary parametric (2D and 3D).
 
 ## The design
@@ -23,7 +23,7 @@ server change: `tools/aoi/check.sh <vsrel build>` (`nix build .#vsrel`; its
 
 ## What was measured
 
-- In vsrel (2D / 3D): box intervals exact (400 / 8000 cells, 0 outside);
+- In gdrel (2D / 3D): box intervals exact (400 / 8000 cells, 0 outside);
   halo boxes miss 0 neighbours; the ring is exact (388 / 24952); radius-2
   players in neither inner box nor ring 0 (2D); straddling pairs row-major
   60 / 680, Morton 36 / 488; the phased scan breaks no rule (5 planted lanes
@@ -34,7 +34,7 @@ server change: `tools/aoi/check.sh <vsrel build>` (`nix build .#vsrel`; its
 
 ## What was not measured
 
-- The 3D radius-2 check (outgrows the vsrel heap; split by first and last
+- The 3D radius-2 check (outgrows the gdrel heap; split by first and last
   cell to run it).
 - The radix-tree query against the quadtree decomposition (planned sim 3).
 - Any of it in C++: no server change yet.
@@ -49,7 +49,7 @@ server change: `tools/aoi/check.sh <vsrel build>` (`nix build .#vsrel`; its
 
 ## The coherent dataflow schedule (round 3)
 
-`dataflow.sh <vsrel bin>`: three blocks in a row; each event is placed only
+`dataflow.sh <gdrel bin>`: three blocks in a row; each event is placed only
 when the events it depends on are placed, with no global barrier. Of the 58
 schedules (a brute-force count agrees), 14 have block a on tick 2 while c
 still builds tick-1 views, and none reads a block at the wrong tick. Planted:
@@ -59,7 +59,7 @@ dependency order, so the search finishes on the fixed heap.
 
 ## Known (2026-12-13): does not finish on the runtime's fixed heap
 
-`.#vsrel` builds the runtime with its own fixed heap (24M words), as the FlowRV
+`.#gdrel` builds the runtime with its own fixed heap (24M words), as the FlowRV
 guest has it; aoi was written against an 8x heap that is gone.
 
 - [ ] `step_*` and `order_*` finish on the fixed heap (they run out,

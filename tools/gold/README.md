@@ -19,11 +19,11 @@ missed.
    the tick of a join), the record is checked against the nearest known one,
    up to 4 ticks away, with 5 units of movement a tick (plus 0.01 of float
    rounding: a player moving straight is exactly on that bound).
-4. `gold.vsrel`: the rule, as truth-table relations that run both ways;
-   `check.sh` runs every piece on vsrel's native runtime and fails on any
+4. `gold.gdrel`: the rule, as truth-table relations that run both ways;
+   `check.sh` runs every piece on gdrel's native runtime and fails on any
    violation or any incomplete piece.
 
-Built with the flake's vsrel (`nix build .#vsrel`; its `bin/` is the build dir).
+Built with the flake's gdrel (`nix build .#gdrel`; its `bin/` is the build dir).
 
 Measured 2026-12-12 on the desk, 30 s of 200 players: 1,126,846 pairs and
 409,235 records, 0 violations, 88 s on 12 CPUs. With `--plant-split 2000` (1 in

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The phased far-band scan, checked with vsrel against the visibility rules
+# The phased far-band scan, checked with gdrel against the visibility rules
 # (docs/CORE.md): every run of one viewer and one other player over 6 ticks, in
 # 32 cases (phase, band at tick 0, visible before it). Answers are runs that
-# break a rule. Usage: check.sh <dir>, where <dir> holds vsrel_to_json, vkrc and
-# vkr_native (nix build .#vsrel: its bin/).
+# break a rule. Usage: check.sh <dir>, where <dir> holds gdrel_to_json, vkrc and
+# vkr_native (nix build .#gdrel: its bin/).
 set -eu
 B=$1; D=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d)
 DUES=("[#'y, #'n, #'n, #'n, #'y, #'n]" "[#'n, #'n, #'n, #'y, #'n, #'n]" "[#'n, #'n, #'y, #'n, #'n, #'n]" "[#'n, #'y, #'n, #'n, #'n, #'y]")
@@ -12,8 +12,8 @@ total() {
 	local n=0 c=0
 	for p in 0 1 2 3; do for s in n f k o; do for v in in out; do
 		f="$W/$1-$p$s$v"
-		{ cat "$D/$1.part"; sed -e "s/@DUES@/${DUES[$p]}/" -e "s/@START@/#'$s/" -e "s/@VIS0@/#'$v/" "$D/common.part"; } >"$f.vsrel"
-		"$B/vsrel_to_json" "$f.vsrel" "$f.json" && "$B/vkrc" "$f.json" "$f.vkr"
+		{ cat "$D/$1.part"; sed -e "s/@DUES@/${DUES[$p]}/" -e "s/@START@/#'$s/" -e "s/@VIS0@/#'$v/" "$D/common.part"; } >"$f.gdrel"
+		"$B/gdrel_to_json" "$f.gdrel" "$f.json" && "$B/vkrc" "$f.json" "$f.vkr"
 		"$B/vkr_native" "$f.vkr" >"$f.out" 2>&1 || true
 		grep -q '^!' "$f.out" && { echo "incomplete ($p$s$v: $(grep -m1 '^!' "$f.out"))"; return; }
 		n=$((n + $(grep -c '^--$' "$f.out" || true))); c=$((c + 1))
@@ -31,7 +31,7 @@ caught step_planted_send_beyond # a position beyond 155
 caught step_planted_quiet      # a visible far player not sent at 5 Hz
 caught step_planted_no_enter   # within 150, never entering
 caught step_planted_no_leave   # beyond 155, never leaving
-one() { "$B/vsrel_to_json" "$D/$1.vsrel" "$W/$1.json" && "$B/vkrc" "$W/$1.json" "$W/$1.vkr"
+one() { "$B/gdrel_to_json" "$D/$1.gdrel" "$W/$1.json" && "$B/vkrc" "$W/$1.json" "$W/$1.vkr"
 	"$B/vkr_native" "$W/$1.vkr" >"$W/$1.out" 2>&1 || true
 	if grep -q '^!' "$W/$1.out"; then echo incomplete; else grep -c '^--$' "$W/$1.out" || true; fi; }
 fixed() { local got; got=$(one "$1"); if [ "$got" = "$2" ]; then echo "ok   $1: $got"; else echo "FAIL $1: $got, want $2"; fail=1; fi; }

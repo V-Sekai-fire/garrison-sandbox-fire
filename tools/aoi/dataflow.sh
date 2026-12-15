@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The coherent dataflow schedule (round 3), checked with vsrel: three blocks in a row, each event placed only when
+# The coherent dataflow schedule (round 3), checked with gdrel: three blocks in a row, each event placed only when
 # the events it depends on are placed (dataflow.part). Schedules are built in dependency order, not as permutations
-# filtered afterwards, so they finish on the runtime's fixed heap. Usage: dataflow.sh <dir with vsrel_to_json,
-# vkrc and vkr_native> (nix build .#vsrel: its bin/). Exits 1 when a count differs.
+# filtered afterwards, so they finish on the runtime's fixed heap. Usage: dataflow.sh <dir with gdrel_to_json,
+# vkrc and vkr_native> (nix build .#gdrel: its bin/). Exits 1 when a count differs.
 set -eu
 B=$1; D=$(cd "$(dirname "$0")" && pwd); W=$(mktemp -d); fail=0
 DF="[#'ma1, #'va1, #'vb1]"   # a's tick-2 move waits for its own move and the views that read a
@@ -10,9 +10,9 @@ BAR="[#'ma1, #'va1, #'vb1, #'vc1]" # planted: a global barrier, every tick-1 vie
 MISS="[#'ma1, #'va1]"        # planted: a's tick-2 move does not wait for b's view, which reads a
 count() { # name ma2-preds goal
 	{ sed "s/@MA2@/$2/" "$D/dataflow.part"
-		printf "solve (q):\n  sched([#'ma1, #'mb1, #'mc1, #'va1, #'vb1, #'vc1, #'ma2], [], q)\n%b\n" "$3"; } >"$W/$1.vsrel"
+		printf "solve (q):\n  sched([#'ma1, #'mb1, #'mc1, #'va1, #'vb1, #'vc1, #'ma2], [], q)\n%b\n" "$3"; } >"$W/$1.gdrel"
 	# a model that does not compile or run is an error, never a count (a lane wanting 0 would pass on it)
-	if ! "$B/vsrel_to_json" "$W/$1.vsrel" "$W/$1.json" >"$W/$1.err" 2>&1 || ! "$B/vkrc" "$W/$1.json" "$W/$1.vkr" >>"$W/$1.err" 2>&1; then
+	if ! "$B/gdrel_to_json" "$W/$1.gdrel" "$W/$1.json" >"$W/$1.err" 2>&1 || ! "$B/vkrc" "$W/$1.json" "$W/$1.vkr" >>"$W/$1.err" 2>&1; then
 		echo error; return
 	fi
 	"$B/vkr_native" "$W/$1.vkr" >"$W/$1.out" 2>&1 || true

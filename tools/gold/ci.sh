@@ -4,7 +4,7 @@
 #       capture the 200-player conformance run (tools/ci/check.sh, the official bot) with tcpdump and cut it into
 #       pieces of every 4th tick (each pair's item still carries its whole five-tick window; all ticks take about
 #       28 CPU-minutes, past the limit): out/gold/pieces/, out/gold/official-rc (the official check's exit status).
-#   ci.sh check <vsrel bin dir> <pieces dir>
+#   ci.sh check <gdrel bin dir> <pieces dir>
 #       check every piece with check.sh: out/gold/verdict.txt.
 #   ci.sh verdict clean|planted <dir>
 #       read the verdict-*.txt in <dir> (with its official-rc). clean: no violation, no incomplete piece and

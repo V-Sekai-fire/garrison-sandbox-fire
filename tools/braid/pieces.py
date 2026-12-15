@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Cut a braid program into pieces: one a first event. pieces.py <prog.vsrel> <out-dir> prints the pieces' paths.
+"""Cut a braid program into pieces: one a first event. pieces.py <prog.gdrel> <out-dir> prints the pieces' paths.
 
-The vsrel runtime's heap is fixed (relations/runtime/vkr_runtime.cpp: a program that needs more is cut into
+The gdrel runtime's heap is fixed (relations/runtime/vkr_runtime.cpp: a program that needs more is cut into
 pieces by its driver, never given more). A braid program generates every order of its events with
 perm(<events>, q) and then filters them, so its interleaved search grows with the number of orders. Piece k
 binds the order's first event to the k-th event before perm runs, which prunes the generation; the pieces'
@@ -31,9 +31,9 @@ while True:
     j += 1
 if len(set(events)) != len(events):
     sys.exit("pieces.py: the events must be distinct, or a piece would repeat answers")
-name = os.path.basename(sys.argv[1])[: -len(".vsrel")]
+name = os.path.basename(sys.argv[1])[: -len(".gdrel")]
 for k, e in enumerate(events):
-    p = os.path.join(out, f"{name}.{k}.vsrel")
+    p = os.path.join(out, f"{name}.{k}.gdrel")
     piece = src.replace("solve (q):\n", f"relation first(x, l):\n  given (r):\n    [x, & r] =~ l\n\nsolve (q):\n  first({e}, q)\n", 1)
     open(p, "w").write(piece)
     print(p)

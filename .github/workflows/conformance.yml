@@ -327,7 +327,7 @@ jobs:
           name: gold-capture-planted
           path: out/gold/
 
-  # Gold, 2 of 2: every piece checked with vsrel (the flake's), and the verdict: clean must have no violation and
+  # Gold, 2 of 2: every piece checked with gdrel (the flake's), and the verdict: clean must have no violation and
   # no incomplete piece; planted must have violations.
   gold-check:
     needs: gold-capture
@@ -343,15 +343,15 @@ jobs:
       - uses: cachix/cachix-action@v18
         with:
           name: v-sekai-fire
-      - name: vsrel (the flake's)
-        run: nix build --out-link "$RUNNER_TEMP/vsrel" "path:$PWD#vsrel"
+      - name: gdrel (the flake's)
+        run: nix build --out-link "$RUNNER_TEMP/gdrel" "path:$PWD#gdrel"
       - uses: actions/download-artifact@v7
         with:
           name: gold-capture-${{ matrix.mode }}
           path: capture
       - name: Every piece, then the verdict
         run: |
-          bash tools/gold/ci.sh check "$RUNNER_TEMP/vsrel/bin" capture/pieces
+          bash tools/gold/ci.sh check "$RUNNER_TEMP/gdrel/bin" capture/pieces
           cp capture/official-rc out/gold/
           bash tools/gold/ci.sh verdict ${{ matrix.mode }} out/gold | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
@@ -473,7 +473,7 @@ jobs:
             "$RUNNER_TEMP/territory_bus_test"
             "$RUNNER_TEMP/territory_bus_test" plant'
 
-  # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
+  # The braid's commit order, searched with gdrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.
   braid:
     needs: changes
@@ -491,10 +491,10 @@ jobs:
           cc -std=c11 -O2 -Wall -Werror -fsanitize=address,undefined -c server/src/morton2d_gen.c -o "$RUNNER_TEMP/morton2d_gen.o"
           c++ -std=c++20 -O2 -Wall -fsanitize=address,undefined -I server/src tools/morton/morton2d_test.cpp "$RUNNER_TEMP/morton2d_gen.o" -o "$RUNNER_TEMP/morton2d_test"
           "$RUNNER_TEMP/morton2d_test"
-      - name: The braid in pieces, natively and on FlowRV (the flake's vsrel, vkr_flowrv and guest)
+      - name: The braid in pieces, natively and on FlowRV (the flake's gdrel, vkr_flowrv and guest)
         run: |
-          nix build --out-link "$RUNNER_TEMP/vsrel" "path:$PWD#vsrel"
+          nix build --out-link "$RUNNER_TEMP/gdrel" "path:$PWD#gdrel"
           nix build --out-link "$RUNNER_TEMP/flowrv" "path:$PWD#flowrv"
-          nix build --out-link "$RUNNER_TEMP/guest" "path:$PWD#vsrel-guest"
-          PATH="$RUNNER_TEMP/flowrv/bin:$PATH" VSREL_GUEST="$RUNNER_TEMP/guest/lib/vkr_guest.elf" \
-            bash tools/braid/check.sh "$RUNNER_TEMP/vsrel/bin"
+          nix build --out-link "$RUNNER_TEMP/guest" "path:$PWD#gdrel-guest"
+          PATH="$RUNNER_TEMP/flowrv/bin:$PATH" GDREL_GUEST="$RUNNER_TEMP/guest/lib/vkr_guest.elf" \
+            bash tools/braid/check.sh "$RUNNER_TEMP/gdrel/bin"

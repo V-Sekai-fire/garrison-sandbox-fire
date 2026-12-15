@@ -11,7 +11,7 @@ Written once, not restated; later corrections folded in, not appended.
 | `P`     | server processes (the box has 8 vCPU = 4 cores x 2 threads)       |
 | `delta` | players emitting a new keyframe this tick (a trajectory change)   |
 | `R`     | AOI members a viewer (output; capped by density / decoherence)    |
-| `H`     | halo, a constant (160 units / 7 cells, RFD66606-6010)             |
+| `H`     | halo = the lightcone radius (not a constant): see below           |
 
 ## The order
 
@@ -32,6 +32,17 @@ leaders sit at the ~22,750 NIC wall BECAUSE they ship every row every tick;
 keyframe-on-change egress is bound by churn, not `N` -- the way to beat the
 wall. (An earlier draft claimed Omega(N); that was wrong -- dead reckoning is
 O(delta).)
+
+The halo `H` is the LIGHTCONE, not a fixed number: it is the furthest a player
+can enter a viewer's AOI within the delay window, the max over players of their
+reach -- `H = AOI_KEEP + max_player_speed * D`. The 160 units (155 keep + 5) is
+just the `D=1`, 5-units-a-tick-cap instance; a larger delay `D` or a faster
+entity grows it. The lightcone proof is the read-completeness guarantee:
+nothing beyond `H` can affect the view within `D` ticks, so reading the tile
+grown by `H` misses no neighbour (#128 proved the 7-cell instance covers the
+AOI with 0 misses). This sets a real tension with the queuing headroom below: a
+larger `D` cuts keyframes and smooths bursts but grows the lightcone halo (more
+read duplication), so `D` is chosen where the two balance (`D=1` here).
 
 If dead reckoning is off (every player keyframes every tick, `delta = N`), the
 order degrades to the territorial `O(N/P)` a core: each shard reads its tile +

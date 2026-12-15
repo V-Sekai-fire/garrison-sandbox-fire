@@ -7,6 +7,19 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The growth table: inputs to Big-O, per tick (2026-12-15)
+
+docs/evidence/2026-12-15-bigo-growth.md tabulates how the inputs (N players, P
+processes, rho=N/P density, constant halo H, AOI members R, intervals I) drive
+each per-tick cost, grounded in the proofs. Per process a tick is O(rho*(R+log
+rho)); across P it is O(N*(R+log)) -- linear in N at fixed density. The
+contrast: the whole-world read is O(N) a process = O(N*P) ~ O(N^2); the
+territory tile+halo read is O(rho+H) a process = O(N) total. Measured (capstone
+#145): per-process read tracks N/P+H, flat at ~7.6% of N across a 14x scale-up
+(1600->22000), and the 3D octree form holds 1.02x across P=8..512 (#144). The
+remaining wall is egress O(N*R) against the NIC (~1.5 GB/s, the wall the 22000
+leader tripped) -- an output-sensitive, not CPU, front.
+
 ## The territorial tick is a reuse, not a rewrite: the build recipe (2026-12-15)
 
 Recorded the territorial-tick build recipe

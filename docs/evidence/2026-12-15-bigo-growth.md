@@ -72,6 +72,34 @@ ceiling is what the territorial `O(N/P)` lifts -- 8 vCPU sharing `O(N)` work, so
 `rho = N/8` must fit ~240 vCPU-ms / (per-player cost). Single-process puts all
 `O(N)` on one vCPU (the ~9,000 wall); `P` cores move it to the NIC wall.
 
+## Estimated reach: the orders plugged into the scored box
+
+Plugging the 8-vCPU `c6in.2xlarge` budgets into each order (per-player CPU cost
+`c` from the measured single-process ceiling: ~9,000 players on 1
+vCPU-equivalent
+of tick work => `c ~ 240 vCPU-ms / 9,000 ~ 27 us` a player a tick):
+
+| design                     | CPU order   | CPU-estimated N            | binding ceiling      | estimated reach |
+| -------------------------- | ----------- | -------------------------- | -------------------- | --------------- |
+| single process (today)     | `O(N)` on 1 | ~9,000 (one vCPU of work)  | CPU (one core)       | **~9,000**      |
+| naive multi-proc, whole read| `O(N*P)`    | falls with P (read grows)  | FDB / read            | < 9,000         |
+| territorial `O(N/P)`, P=8  | `O(N/8)`    | ~9,000 x 8 / overhead      | NIC at ~22,750       | **~22,750**     |
+
+The territorial design's CPU-estimated N is `8 x 9,000` divided by the overhead
+the territory read adds (halo duplication 1.07-1.46x #110, two colocated hops,
+the relay) -- call overhead ~2-3x, giving a CPU ceiling of roughly `8 x 9,000 /
+2.5 ~ 29,000`, which is **above the NIC wall (~22,750)**. So the estimated order
+puts CPU past the NIC: the territorial server is projected to reach the NIC wall
+(~22,750, the leaders' frontier), where it is bytes-bound, not CPU-bound.
+Beating
+22,750 is then purely the egress `O(N*R)` front (smaller rows), not more cores.
+
+Caveats on the estimate: `c ~ 27 us` is this entry's current per-player cost
+(the leaders are ~1.6-2.6 us a player with shrunk rows and AVX-512, so their CPU
+ceiling is far higher and they sit squarely on the NIC); our `c` must fall for
+the CPU-estimate to actually clear the NIC with margin, and the box's AVX-512
+(absent on the dev desk) is part of how the leaders got there.
+
 ## The ceiling (the other axis)
 
 CPU is `O(N)` sharded `O(N/P)`, so cores lift the player count. The remaining

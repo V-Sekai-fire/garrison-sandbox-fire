@@ -7,6 +7,24 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The territorial tick is a reuse, not a rewrite: the build recipe (2026-12-15)
+
+Recorded the territorial-tick build recipe
+(docs/evidence/2026-12-15-territory-tick-recipe.md) after finding it is a
+reuse, not a rewrite: build_view is data-driven on the slot arrays
+(xs_/ys_/items_/tree_/views_), not on sessions, so a process can load its
+Morton tile + halo from the crow space into the slots and run the proven
+build_view on the tile players as viewers -- no view/event logic reimplemented,
+the conformance surface preserved. The FDB-idiomatic model is one
+single-threaded process a core (drop the thread pool; async FDB via
+coroutines), scaling by processes. The recipe: connection owner writes intents
+and rows; territory owner reads its tile intents and tile/halo rows, moves and
+views the tile players, writes each view to the result relay keyed by
+connection owner; connection owner reads its results and sends (only it can,
+spike 002); no barrier, D=1 fixed-delay. Each step is gated on the existing
+oracles (#133/#138/#139) then nproc=4 conformance on real fdb_c. The named risk
+is the territorial move/sim step; view/send reuse is feasibility-confirmed.
+
 ## Migrate the logic language vsrel -> gdrel; delete vsrel (2026-12-15)
 
 The relational logic language renamed vsrel to gdrel (vsrel source -> AST ->

@@ -44,6 +44,34 @@ Per-process read tracks `N/P + H`, flat as a fraction of `N` across the 14x
 scale-up -- `O(N/P)` a process, `O(N)` total. The 3D form holds the same
 (octree, #144): flat `1.02x` across `P = 8..512`.
 
+## The machines (exact specs) and modelled ceilings
+
+| role                 | machine              | CPU                                   | mem    | network                          | SIMD     |
+| -------------------- | -------------------- | ------------------------------------- | ------ | -------------------------------- | -------- |
+| scored server        | AWS `c6in.2xlarge`   | 8 vCPU = 4 Ice Lake cores x 2 threads | 16 GB  | ENA, 12.5 Gbit/s base (1.56 GB/s)| AVX-512  |
+| load generator (AWS) | AWS `c6in.8xlarge`   | 32 vCPU                               | --     | same placement group, us-east-2  | AVX-512  |
+| CI ramp              | GitHub `ubuntu-24.04`| 4 vCPU                                | 16 GB  | loopback (bots + server co-located)| AVX2    |
+| dev desk (this box)  | Ryzen 7 3800X (Zen2) | 8 cores / 16 threads, ~3.9 GHz        | 125 GB | loopback (bots charged ~18% to sends)| AVX2 |
+
+The scored box is 8 vCPU; the dev desk and CI runner are **not** scored -- they
+size our sim/ramp runs, and both differ from the box: the desk and CI have
+**AVX-512 absent** (Zen 2 / GitHub standard), while the scored Ice Lake box has
+it (Starfall's AVX-512 filter, ABYSS's compress-store assume the box). The CI
+runner's **4 vCPU** is why our single-process ramp there tops ~6,500, below the
+~9,000 the 8-vCPU box holds -- an environment limit, not the server.
+
+Modelled ceilings on the **scored** `c6in.2xlarge`:
+
+| bound  | model                                                        | ceiling      |
+| ------ | ------------------------------------------------------------ | ------------ |
+| NIC    | `N_net = sqrt(1.5625 GB/s * 22,500 / 67.9 KB)`               | ~22,750      |
+| CPU    | 8 vCPU x 50 ms = 400 vCPU-ms a tick; ~240 usable (dense 1.6x)| set by `rho` |
+
+The NIC ceiling (~22,750) is the hard wall every entry hits near 22,000; the CPU
+ceiling is what the territorial `O(N/P)` lifts -- 8 vCPU sharing `O(N)` work, so
+`rho = N/8` must fit ~240 vCPU-ms / (per-player cost). Single-process puts all
+`O(N)` on one vCPU (the ~9,000 wall); `P` cores move it to the NIC wall.
+
 ## The ceiling (the other axis)
 
 CPU is `O(N)` sharded `O(N/P)`, so cores lift the player count. The remaining

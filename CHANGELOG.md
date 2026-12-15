@@ -7,6 +7,20 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The FDB bus verified end to end on SimFdb (the cheat code) (2026-12-14)
+
+The SimFdb cheat code applied to the real FDB bus:
+tools/spike/territory_bus_test.cpp runs N logical processes against one SimFdb
+and drives the full intent -> territory -> result round trip for a tick,
+deterministically and single-threaded, so the bus wiring
+(commit_intents/read_intents, commit_results/read_results) is verified end to
+end before any cluster. Over 4000 players and 8 processes: every player's view
+round-trips from its connection owner to its territory owner and back (0
+missing, 0 extra). Planted: the territory owner keys the result by its own proc
+instead of the connection owner, so the view never reaches the sender -- caught
+(3465 of 4000). This is the oracle for the bus the N-dual-role server rides on;
+the lean CI job runs it.
+
 ## The result relay built: the FDB bus for the N-dual-role split is complete (2026-12-14)
 
 The result relay is built (commit_results / read_results, all drivers): the

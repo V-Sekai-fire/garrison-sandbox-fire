@@ -468,7 +468,10 @@ jobs:
             c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined -I server/src tools/aoi/ghost_predict_test.cpp -o "$RUNNER_TEMP/ghost_predict_test"
             "$RUNNER_TEMP/ghost_predict_test"
             "$RUNNER_TEMP/ghost_predict_test" plant
-            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include -c tools/spike/sim_fdb_compile.cpp -o "$RUNNER_TEMP/sim_fdb_compile.o"'
+            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include -c tools/spike/sim_fdb_compile.cpp -o "$RUNNER_TEMP/sim_fdb_compile.o"
+            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include tools/spike/territory_bus_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_bus_test"
+            "$RUNNER_TEMP/territory_bus_test"
+            "$RUNNER_TEMP/territory_bus_test" plant'
 
   # The braid's commit order, searched with vsrel (tools/braid) in pieces on the
   # runtime's fixed heap, natively and on FlowRV.

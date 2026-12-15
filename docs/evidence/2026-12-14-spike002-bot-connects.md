@@ -10,7 +10,7 @@ generator's own source, is **no**.
 
 `crates/bot/src/shard.rs`, the UDP connect path:
 
-```
+```rust
 let bind = if addr.is_ipv4() { "0.0.0.0:0" } else { "[::]:0" };
 let sock = UdpSocket::bind(bind).and_then(|mut s| {
     s.connect(addr)?;            // <-- connected to ONE server address
@@ -64,7 +64,8 @@ stream is its mirror, keyed by connection owner.
 
 This resolves the highest-risk unknown in the multi-process design, by evidence
 rather than a ramp guess. It confirms the relay (not direct send) and fixes its
-keying. The build is: intent stream (done, #137) + territorial sim from intents
-+ territory+halo view read (the crow read, built) + the connection-owner-keyed
-result relay + fixed-delay (no barrier). Single-process is unchanged and remains
-the conformance baseline; all of this is behind --territory-mp.
+keying. The build is: intent stream (done, #137), territorial sim from the
+intents, the territory+halo view read (the crow read, built), the
+connection-owner-keyed result relay, and fixed-delay (no barrier).
+Single-process is unchanged and remains the conformance baseline; all of this
+is behind --territory-mp.

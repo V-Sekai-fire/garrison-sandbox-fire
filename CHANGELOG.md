@@ -7,6 +7,19 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The territorial view grows the 150/155 hysteresis (2026-12-15)
+
+Next Gall's-law growth of the territorial tick: the AOI view gains the 150/155
+hysteresis and enter marking (docs/CORE.md -- a neighbour enters at 150 units
+and is kept out to 155, so membership does not flicker at the boundary).
+tools/spike/territory_tick.c's tt_view_hyst keeps a previously-visible
+neighbour while within 155 and enters a new one only within 150, marking
+entries. tools/spike/territory_hyst_test.cpp runs two ticks over a crowd
+clustered at the boundary (1200 players): the kept set and the enters match an
+all-pairs brute force that applies the same rule. Planted a kernel with no keep
+margin (KEEP == AOI): boundary neighbours flicker, 1085 view sets diverge,
+caught. A small correct evolution on the working base; the lean CI job runs it.
+
 ## Consolidated scaling theory into one doc (2026-12-15)
 
 Consolidated the scaling analysis into one doc

@@ -7,7 +7,19 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
-## Capacity scaling: 12.3x at the box's 16 vCPU (above 10x) (2026-12-15)
+## Capacity scaling with the CSG phased halo: 14.2x at 16 vCPU (2026-12-15)
+
+Capacity scaling with the PROVEN CSG phased halo (#109), not a naive full box
+(a reviewer: use the CSG Morton halo). A core reads its tile and inner band
+every tick but the outer ring (NEAR..160u, the CSG outer-box minus inner-box)
+in 4 quadrant phases -- 1/4 the outer band a tick -- so the per-tick tax is
+(tile + inner + outer/4) / tile. At the box's 16 vCPU: tile 2500u, phased tax
+1.13x, capacity 14.2x a single vCPU (vs 12.6x for a full box every tick) -- the
+phasing buys ~1.6x at 16 cores and lands closer to the 16x ideal (8 vCPU 7.3x,
+32 vCPU 27x). tools/aoi/capacity_scaling_test.cpp asserts >=13.5x at 16 vCPU;
+planted full-box-every-tick (no phasing) drops to 12.6x, caught as the
+regression from dropping the CSG phased ring. Offline geometry; a live run
+needs the territorial tick (#147).
 
 Capacity scaling stated cleanly (closer to 10x, as asked): N = O(N/P) per core
 x P cores, the only loss the halo read-duplication tax. A core owns a square

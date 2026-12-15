@@ -121,6 +121,27 @@ ramp (GitHub 4-vCPU) and the dev desk (Ryzen, AVX2) are where it is exercised
 before the box; neither is the deploy, and both under-represent it (fewer vCPU /
 no AVX-512).
 
+## Measured vs modelled (what is real)
+
+Only two of the three machines have been run at all this session, and the scored
+box has NOT:
+
+| machine                 | run? | measured this session                               |
+| ----------------------- | ---- | --------------------------------------------------- |
+| AWS `c6in.2xlarge`      | NO   | none -- never deployed; all AWS numbers are modelled|
+| GitHub runner (4 vCPU)  | yes  | single-process ramp held ~6,500 (PAR, failed 9,000) |
+| dev desk (Ryzen)        | yes  | `--sim` single-process held ~10,000 (in-memory, no real FDB/NIC); multi-process not yet clean |
+
+So: the AWS duty/ceiling figures below are **projections from the inventory's
+cost model, not measurements** -- we have zero AWS runs. The GitHub number is a
+real ramp (~6,500 on 4 vCPU, loopback). The dev-desk number is a real `--sim`
+run (~10,000) but in-memory with no real FoundationDB or network, so it isolates
+the tick and over-states a full run. The `c(N)` anchors used below (`5.5`/`10 us
+@ 8,000`) are the inventory's model points, not our measured per-player cost on
+these machines -- our measured anchors are the ~6,500 (GitHub) and ~10,000 (dev
+--sim) above. Treat the duty tables as a model to be checked against a real AWS
+run, which is the missing measurement.
+
 ## Duty cycle a core, per machine
 
 Per-core mean busy fraction a 50 ms tick, `duty = N * c(N) / (cores * 50 ms)`,

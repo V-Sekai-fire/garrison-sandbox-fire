@@ -53,3 +53,31 @@ uint32_t tt_tick(int32_t *tx, int32_t *ty, const int32_t *idx, const int32_t *id
 	}
 	return w;
 }
+
+#ifndef KEEP_Q
+#define KEEP_Q 15500     /* 155.0 units: a visible neighbour is kept out to here (AOI hysteresis, docs/CORE.md) */
+#endif
+
+/* within the keep radius (155)? */
+int tt_in_keep(int32_t ax, int32_t ay, int32_t bx, int32_t by) {
+	int64_t ddx = (int64_t)ax - bx, ddy = (int64_t)ay - by;
+	return (ddx * ddx + ddy * ddy) <= (int64_t)KEEP_Q * KEEP_Q;
+}
+
+/* AOI view with hysteresis for one viewer at (ax,ay) over nn neighbours (nx,ny,nid): a neighbour already visible
+ * last tick (prev[j] != 0) is kept while within KEEP_Q; a new one enters only within AOI_Q. Writes the now-visible
+ * ids into vis (and sets is_new per entry: 1 = entered this tick), returns the count. Pure, no allocation. */
+uint32_t tt_view_hyst(int32_t ax, int32_t ay, const int32_t *nx, const int32_t *ny, const uint32_t *nid,
+                      const uint8_t *prev, uint32_t nn, uint32_t *vis, uint8_t *is_new) {
+	uint32_t c = 0, j;
+	for (j = 0; j < nn; j++) {
+		int in_aoi = tt_in_aoi(ax, ay, nx[j], ny[j]);
+		int kept = prev[j] && tt_in_keep(ax, ay, nx[j], ny[j]);
+		if (in_aoi || kept) {
+			vis[c] = nid[j];
+			is_new[c] = (uint8_t)(in_aoi && !prev[j]); /* entered: in AOI now, not visible before */
+			c++;
+		}
+	}
+	return c;
+}

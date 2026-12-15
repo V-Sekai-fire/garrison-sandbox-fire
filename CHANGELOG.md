@@ -7,6 +7,19 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The result relay built: the FDB bus for the N-dual-role split is complete (2026-12-14)
+
+The result relay is built (commit_results / read_results, all drivers): the
+territory owner writes a tile player's view keyed by its connection owner
+("result", conn_proc, id), and the connection owner reads its own ("result",
+proc, *) range in one getRange and sends -- the mirror of the intent stream,
+the shape spike 002's evidence requires. With the intent stream and the crow
+territory read, the full FDB message bus for the N-dual-role split is now in
+place and compiles behind --territory-mp. The remaining piece is the
+conformance-critical tick restructure: the territory owner building each tile
+player's view (promoting tile crows to viewers) and the connection owner
+sending the relayed bytes. Single-process and plain nproc unchanged.
+
 ## Spike 002 resolved (the bot connects, so a result relay is mandatory); territory read built (2026-12-14)
 
 Resolved RFD66606-6010 spike 002 (the highest-risk unknown) by evidence, and

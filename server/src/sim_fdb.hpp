@@ -108,6 +108,18 @@ class SimFdb : public IFdb {
 		});
 		return true;
 	}
+	bool commit_results(const std::vector<std::pair<int, std::pair<uint32_t, std::string>>> &rows) override {
+		std::lock_guard<std::mutex> g(m_); ver_++;
+		for (const auto &[cp, idbytes] : rows) kv_[tuple_key2("result", cp, idbytes.first)] = idbytes.second;
+		commits++; return true;
+	}
+	bool read_results(int proc, std::vector<std::pair<uint32_t, std::string>> &out) override {
+		std::lock_guard<std::mutex> g(m_); out.clear();
+		std::string lo = tuple_key2("result", proc, 0), hi = tuple_key2("result", proc, (int64_t)UINT32_MAX); hi += '\xff';
+		for (auto it = kv_.lower_bound(lo); it != kv_.end() && it->first < hi; ++it)
+			if (it->second.size() >= 4) { uint32_t id; std::memcpy(&id, it->second.data(), 4); out.push_back({id, it->second}); }
+		return true;
+	}
 
   private:
 	std::mutex m_;

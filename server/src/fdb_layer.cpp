@@ -658,3 +658,57 @@ bool FdbLayer::read_crows_box(uint32_t xlo, uint32_t xhi, uint32_t ylo, uint32_t
 	fdb_transaction_destroy(tr);
 	return ok;
 }
+
+// Result relay (RFD66606-6010 spike 002): territory owner writes a tile player's view keyed by its connection
+// owner; the connection owner reads its own range and sends. Clears its generation first so stale views do not
+// linger (a tick writes the full current set for each connection owner that has tile players here).
+bool FdbLayer::commit_results(const std::vector<std::pair<int, std::pair<uint32_t, std::string>>> &rows) {
+	FDBTransaction *tr;
+	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return false;
+	set_timeout(tr, 5000);
+	for (;;) {
+		for (const auto &[cp, idbytes] : rows) {
+			std::string k = tuple_key2("result", cp, idbytes.first);
+			fdb_transaction_set(tr, (const uint8_t *)k.data(), (int)k.size(), (const uint8_t *)idbytes.second.data(), (int)idbytes.second.size());
+		}
+		FDBFuture *f = fdb_transaction_commit(tr);
+		if (!timed_wait(f)) fdb_transaction_cancel(tr);
+		wait(f);
+		fdb_error_t e = fdb_future_get_error(f); fdb_future_destroy(f);
+		if (!e) { fdb_transaction_destroy(tr); commits++; return true; }
+		FDBFuture *r = fdb_transaction_on_error(tr, e); wait(r);
+		fdb_error_t e2 = fdb_future_get_error(r); fdb_future_destroy(r);
+		if (e2) { check(e2, "commit_results"); fdb_transaction_destroy(tr); failures++; return false; }
+		retries++;
+	}
+}
+
+// Read this connection owner's results ("result", proc, *) in one range: (id, view bytes) a player it must send.
+bool FdbLayer::read_results(int proc, std::vector<std::pair<uint32_t, std::string>> &out) {
+	out.clear();
+	FDBTransaction *tr;
+	if (!check(fdb_database_create_transaction(db_, &tr), "create_transaction")) return false;
+	set_timeout(tr, (int)world_read_ms > 0 ? (int)world_read_ms : 10);
+	std::string lo = tuple_key2("result", proc, 0), hi = tuple_key2("result", proc, (int64_t)UINT32_MAX);
+	hi += '\xff';
+	bool ok = true;
+	for (int more = 1, iter = 1; more && ok;) {
+		FDBFuture *f = fdb_transaction_get_range(tr, (const uint8_t *)lo.data(), (int)lo.size(), 0, 1, (const uint8_t *)hi.data(),
+		                                         (int)hi.size(), 0, 1, 0, 0, FDB_STREAMING_MODE_WANT_ALL, iter++, 0, 0);
+		if (!timed_wait(f)) fdb_transaction_cancel(tr);
+		wait(f);
+		const FDBKeyValue *kv; int n = 0; fdb_bool_t m = 0;
+		if (fdb_future_get_keyvalue_array(f, &kv, &n, &m)) ok = false;
+		else {
+			for (int i = 0; i < n; i++) {
+				// the key tail is the id; we re-derive it from the stored value's first 4 bytes instead (the view's id).
+				if (kv[i].value_length >= 4) { uint32_t id; std::memcpy(&id, kv[i].value, 4); out.push_back({id, std::string((const char *)kv[i].value, kv[i].value_length)}); }
+			}
+			if (n > 0) { lo.assign((const char *)kv[n-1].key, kv[n-1].key_length); lo += '\0'; }
+			more = m;
+		}
+		fdb_future_destroy(f);
+	}
+	fdb_transaction_destroy(tr);
+	return ok;
+}

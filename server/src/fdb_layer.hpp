@@ -98,6 +98,12 @@ class IFdb {
 	// (read_crows_box, z_box_scan -> z_bigmin). Replaces the whole-world read when --territory-mp is on.
 	virtual bool commit_crows(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) = 0;
 	virtual bool read_crows_box(uint32_t xlo, uint32_t xhi, uint32_t ylo, uint32_t yhi, std::string &out) = 0;
+	// Result relay (RFD66606-6010, spike 002): the bot connects its socket to one port, so only the connection
+	// owner can send a player its frame. The territory owner builds the view and writes it keyed by the connection
+	// owner ("result", conn_proc, id) -> view bytes; the connection owner reads its own contiguous ("result",
+	// proc, *) range in one getRange and sends. The mirror of the intent stream (intents keyed by territory).
+	virtual bool commit_results(const std::vector<std::pair<int, std::pair<uint32_t, std::string>>> &rows) = 0; // (conn_proc, (id, bytes))
+	virtual bool read_results(int proc, std::vector<std::pair<uint32_t, std::string>> &out) = 0;
 	// Shared counters, read through either driver.
 	std::atomic<uint64_t> commits{0}, failures{0}, rows{0}, colour_conflicts{0};
 	// Fault lanes. retries: errors retried; gave_up: commits abandoned after retries (rows lost); timeouts: commits
@@ -138,6 +144,8 @@ class FdbLayer : public IFdb {
 	bool read_intents(uint32_t mlo, uint32_t mhi, std::string &out) override;
 	bool commit_crows(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) override;
 	bool read_crows_box(uint32_t xlo, uint32_t xhi, uint32_t ylo, uint32_t yhi, std::string &out) override;
+	bool commit_results(const std::vector<std::pair<int, std::pair<uint32_t, std::string>>> &rows) override;
+	bool read_results(int proc, std::vector<std::pair<uint32_t, std::string>> &out) override;
 
   private:
 	FDB_database *db_ = nullptr;

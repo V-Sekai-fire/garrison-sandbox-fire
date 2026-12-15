@@ -121,38 +121,39 @@ ramp (GitHub 4-vCPU) and the dev desk (Ryzen, AVX2) are where it is exercised
 before the box; neither is the deploy, and both under-represent it (fewer vCPU /
 no AVX-512).
 
-## Duty cycle a core
+## Duty cycle a core, per machine
 
-Per-core busy fraction a 50 ms tick, from the inventory's `c(N) = a + b*N` cost
-model, assuming the territorial `O(N/P)` shards evenly over the 8 cores: `duty =
-N * c(N) / (8 cores * 50 ms)`. Mean is the average tick; peak is a dense tick
-(`x1.6`). A core is over budget when peak reaches 100% (the capacity).
+Per-core mean busy fraction a 50 ms tick, `duty = N * c(N) / (cores * 50 ms)`,
+even territorial shard, at the leader-parity target cost `c = 5.5 us @ 8,000`
+(half growing). The three machines differ by core count, so each saturates at a
+different `N` -- and only the AWS box is scored:
 
-Target entry (`c = 5.5 us @ 8,000`, half growing -- the leader-parity goal):
+| N      | c(N)    | AWS c6in.2xlarge (8 vCPU, scored) | GitHub runner (4 vCPU) | dev desk (Ryzen, 8 server threads) |
+| ------ | ------- | --------------------------------- | ---------------------- | ---------------------------------- |
+| 8,000  | 5.5 us  | 11%                               | 22%                    | 11%                                |
+| 13,000 | 7.2 us  | 23%                               | 47%                    | 23%                                |
+| 16,000 | 8.3 us  | 33%                               | 66%                    | 33%                                |
+| 22,750 | 10.6 us | **60%** (peak 96%)                | **120%** (over)        | 60%                                |
 
-| N      | c(N)     | duty mean | duty peak (dense) |
-| ------ | -------- | --------- | ----------------- |
-| 8,000  | 5.5 us   | 11%       | 18%               |
-| 13,000 | 7.2 us   | 23%       | 38%               |
-| 16,000 | 8.3 us   | 33%       | 53%               |
-| 22,750 | 10.6 us  | 60%       | 96%               |
+Same, at today's cost `c = 10 us @ 8,000`:
 
-Current entry (`c = 10 us @ 8,000` clean-box estimate -- where we are now):
+| N      | c(N)    | AWS c6in.2xlarge (8 vCPU) | GitHub runner (4 vCPU) | dev desk (8 server threads) |
+| ------ | ------- | ------------------------- | ---------------------- | --------------------------- |
+| 8,000  | 10 us   | 20%                       | 40%                    | 20%                         |
+| 13,000 | 13.1 us | 43%                       | 85%                    | 43%                         |
+| 16,000 | 15 us   | 60% (peak 96%)            | 120% (over)            | 60%                         |
+| 22,750 | 19.2 us | 109% (over)               | 219% (over)            | 109% (over)                 |
 
-| N      | c(N)     | duty mean | duty peak (dense) |
-| ------ | -------- | --------- | ----------------- |
-| 8,000  | 10 us    | 20%       | 32%               |
-| 13,000 | 13.1 us  | 43%       | 68%               |
-| 16,000 | 15 us    | 60%       | 96%  (capacity)   |
-| 22,750 | 19.2 us  | 109%      | 175% (over)       |
-
-So at today's cost a core saturates near **16,000** (peak hits 100%); at the
-target cost it is **60% mean / 96% peak at 22,750**, i.e. the cores just fit the
-NIC wall -- which is the whole point of the `5.5 us` target. The duty assumes an
-even shard; an imbalanced tile raises its owner core's duty, so the balance
-(density-weighted partition #112) is what keeps the hottest core under 100%.
-
-## The ceiling (the other axis)
+Reading it: the **scored AWS box** (8 vCPU) is the only one that matters for
+the score -- at the target cost it sits at 60% mean / 96% peak at 22,750, just
+inside the NIC wall. The **GitHub runner** (4 vCPU) has half the cores, so it
+saturates at ~half the `N` (it tops out near 13,000 even at the target cost --
+which is why our CI ramp there reads lower than the box, an environment limit
+not the server). The **dev desk** (server pinned to 4 Ryzen cores / 8 threads)
+tracks the box's 8-way duty but lacks AVX-512, so its per-player `c` runs
+higher than the box's. The duty assumes an even shard; an imbalanced tile
+raises its owner core, so the density-weighted partition (#112) keeps the
+hottest core under 100%. ## The ceiling (the other axis)
 
 CPU is `O(N)` sharded `O(N/P)`, so cores lift the player count. The remaining
 wall is bytes: egress `= O(N * R)` (every viewer's AOI members a tick), bounded

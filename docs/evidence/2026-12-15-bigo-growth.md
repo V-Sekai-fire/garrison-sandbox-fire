@@ -100,6 +100,27 @@ ceiling is far higher and they sit squarely on the NIC); our `c` must fall for
 the CPU-estimate to actually clear the NIC with margin, and the box's AVX-512
 (absent on the dev desk) is part of how the leaders got there.
 
+## The deployment target (what actually runs on the scored box)
+
+| knob                | value                                                        |
+| ------------------- | ------------------------------------------------------------ |
+| machine             | AWS `c6in.2xlarge`, us-east-2, one placement group           |
+| server processes    | `GARRISON_NPROC = 8`, one a vCPU, pinned (`run.sh` SRV_CPUS)  |
+| FoundationDB        | colocated on the same box, in memory (16 GB), the message bus|
+| territorial tick    | `--territory-mp 1` (the O(N/P) path; off = the ~9,000 baseline)|
+| transport           | the 16 UDP ports shuffle-dealt across the 8 processes (no SO_REUSEPORT) |
+| input delay         | `D = 1` tick (fixed-delay determinism, no barrier)           |
+| target N            | stage 1 >= 13,000; aim the NIC wall ~22,750 (par the leaders) |
+
+The deploy is a single `c6in.2xlarge` running `run.sh` with `GARRISON_NPROC=8`
+and `GARRISON_FLAGS=--territory-mp 1`: 8 game processes (one a vCPU) over one
+colocated in-memory FoundationDB, each owning a Morton tile, bridged by the FDB
+bus (intents keyed by territory, results keyed by connection owner). No second
+machine, no proxy hop, no kernel bypass -- the challenge's one-box rule. The CI
+ramp (GitHub 4-vCPU) and the dev desk (Ryzen, AVX2) are where it is exercised
+before the box; neither is the deploy, and both under-represent it (fewer vCPU /
+no AVX-512).
+
 ## The ceiling (the other axis)
 
 CPU is `O(N)` sharded `O(N/P)`, so cores lift the player count. The remaining

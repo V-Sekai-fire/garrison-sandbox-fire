@@ -7,6 +7,18 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Consolidated scaling theory into one doc (2026-12-15)
+
+Consolidated the scaling analysis into one doc
+(docs/evidence/2026-12-15-scaling-theory.md), superseding the separate
+bigo-growth, capacity, sota and periodic-motion notes: the order (O(delta) dead
+reckoning, O(N/P) fallback), the one-phase-manifold motion codec (conic root /
+sin-cos gait / makima fallback / FSQ clip dictionary, the halo = lightcone
+cone-section), interest management (territory + CSG phased halo + gateway/sim +
+queuing headroom), the four machines with measured-vs-modelled players, the
+dead-reckoning-aware ceilings (~22,750*sqrt(K)), the SOTA literature check, and
+the deployment target -- each point stated once.
+
 ## Capacity, corrected to 8 vCPU: a read-work reduction, not a core multiplier (2026-12-15)
 
 Corrected capacity to the real scored box (a reviewer: we don't have more than

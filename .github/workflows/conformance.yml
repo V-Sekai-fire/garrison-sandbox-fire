@@ -489,6 +489,10 @@ jobs:
             c++ -std=c++20 -O2 -Wall -Werror tools/spike/territory_hyst_test.cpp "$RUNNER_TEMP/ttk.o" -o "$RUNNER_TEMP/territory_hyst_test_plant"
             "$RUNNER_TEMP/territory_hyst_test"
             "$RUNNER_TEMP/territory_hyst_test_plant" plant
+            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include tools/spike/territory_capstone_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" "$RUNNER_TEMP/tt.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_capstone_test"
+            c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include tools/spike/territory_capstone_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_capstone_test"
+            "$RUNNER_TEMP/territory_capstone_test"
+            "$RUNNER_TEMP/territory_capstone_test" plant
             c++ -std=c++20 -O2 -Wall -Werror -I server/src -Ithird_party/hidama-logic-store/include tools/spike/territory_bus_test.cpp "$RUNNER_TEMP/m.o" "$RUNNER_TEMP/z.o" server/src/fdb_layer.cpp -lfdb_c -lpthread -o "$RUNNER_TEMP/territory_bus_test"
             "$RUNNER_TEMP/territory_bus_test"
             "$RUNNER_TEMP/territory_bus_test" plant'

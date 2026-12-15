@@ -7,6 +7,20 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The 3D O(N/P) order proven: octree territories, SO(3) entities (2026-12-15)
+
+The 3D order-of-growth proof for V-Sekai (the 3D form of the merged 2D #113):
+octree-cell territories and a 3D sphere AOI. tools/aoi/morton3d_linear_test.cpp
+scales world and process count together at fixed per-cell density (P = 8, 64,
+512 octree tiles); a process reads only its octree tile grown by the 160-unit
+halo (a 3D box) and scans those players, and the per-process work stays flat
+(1.01x across P=8..512) -- O(N/P) a process, O(N) total, the linear order in
+3D. The entity is SO3-space: a 3D position (octree cell = a 3D Morton-code
+prefix) and an orientation carried as a 3x3 SO(3) matrix, reduced by spherical
+makima (RFD66606-6009), not slerp. Planted an unbounded whole-world read:
+per-process work grows 64x with N, caught. This brings the linear order into
+the 3D model the V-Sekai port needs; the lean CI job runs it.
+
 ## A working territorial tick in MicroC on the FDB simulator (Gall's law seed) (2026-12-15)
 
 Gall's law: the complex territorial tick grows from a simple one that works.

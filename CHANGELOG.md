@@ -7,7 +7,19 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
-## Capacity scaling: N = per-core budget x cores (O(N/P) x P) (2026-12-15)
+## Capacity scaling: 12.3x at the box's 16 vCPU (above 10x) (2026-12-15)
+
+Capacity scaling stated cleanly (closer to 10x, as asked): N = O(N/P) per core
+x P cores, the only loss the halo read-duplication tax. A core owns a square
+tile of the 10000-unit world read grown by the 160-unit halo, so per-core work
+is rho*tax, tax=(tw+2H)^2/tw^2 with tw=W/sqrt(P). Capacity multiple = P/tax. At
+the scored box's 16 vCPU the tile is 2500 units, tax 1.30x, so capacity = 12.3x
+a single vCPU -- ABOVE 10x (8 vCPU: 6.6x; 32: 22x). The tax matches #110's
+measured halo duplication (1.07-1.46x), and square tiles minimise the perimeter
+so this is near the 2D optimum for a 175-unit halo -- the loss is inherent
+read-duplication, not inefficiency. tools/aoi/capacity_scaling_test.cpp asserts
+>=10x at 16 vCPU; planted no-partition collapses to 1x, caught. Offline
+geometry; a live run still needs the territorial tick (#147).
 
 Correcting the scaling framing (a reviewer: it is O(N/P) x cores, not speedup):
 capacity scaling. Fix the per-core budget rho -- the players a single core

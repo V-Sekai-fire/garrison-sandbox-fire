@@ -7,6 +7,19 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The smallest scaling demonstration: N=400, 7x at P=8 (2026-12-15)
+
+The smallest number that demonstrates scaling (not the winner): strong scaling,
+fix N and split into P octree tiles, measure per-process work (tile players +
+the 160-unit halo shell). tools/aoi/strong_scaling_test.cpp shows it is clean
+at N=400 -- per-process work drops 400, 216, 108, 57 at P=1,2,4,8, a 7.0x
+reduction at P=8 (ideal 8x; the gap is the halo shell), and the 7x slope is
+identical up to 1600. So the O(N/P) slope is demonstrable at tiny scale, no
+13k/22k needed. Planted no-partition (every process reads the whole world):
+per-process work flat in P, 0.9x speedup, caught. Offline, no server change;
+the lean CI job runs it. (This is the scaling geometry, not a live conformant
+run -- that still needs the territorial tick wired, #147.)
+
 ## Frontier: plain multi-process scores 0; the territorial tick is mandatory to pass (2026-12-15)
 
 Frontier measurement toward stage 1: main's plain multi-process path

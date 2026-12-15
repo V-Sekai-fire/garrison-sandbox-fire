@@ -94,6 +94,33 @@ This is the frontier lever: lower `delta` (keyframe only on real trajectory
 change, not every tick) and the row bytes, and the order drops from O(N) to
 O(delta). It supersedes the "Omega(N) lower bound" stated above.
 
+## Queuing headroom: size for peak delta, not mean
+
+`delta` (keyframes a tick) is a bursty arrival process -- a hotspot event, a
+boss spawn, a wall collision makes many players change trajectory in the same
+tick -- so capacity must be sized by queuing theory, not the mean. Model the
+tick as a queue: keyframe work arrives at rate `lambda = delta/tick`, served at
+`mu = cores x (1 / per-keyframe cost)`; utilization `rho = lambda / mu`. Tick
+wait grows like `rho / (1 - rho)` (M/G/1), so it explodes as `rho -> 1`: at
+`rho = 0.9` the queue wait is 9x the service time, blowing the 50 ms tick on a
+burst even though the mean fits.
+
+So provision headroom -- keep mean `rho` around 0.6 so a burst (p99 delta, a few
+times the mean) still clears inside the tick. The inventory's "dense ticks cost
+1.6x the mean, usable 240 of 400 vCPU-ms" IS this margin (`rho ~ 0.6`). Two
+design levers smooth the burst so the headroom buys more:
+
+- the CSG phased ring (#109) spreads the outer-halo read over 4 ticks, so a
+  viewer's read work is amortised, not spiked;
+- the decoherence cap / forced keyframe bounds how much one tick's `delta` can
+  be (the rules let 50..155 units lag a few ticks), capping the burst tail.
+
+Net: the capacity is `delta_peak`, not `delta_mean` -- `N_capacity = mu x
+rho_target / c(keyframe)`, with `rho_target ~ 0.6` the queuing headroom.
+Lowering `delta` (dead reckoning) and smoothing its burst (phasing,
+decoherence) is what turns the O(delta) order into a high sustained N without
+p99 blowups.
+
 ## The machines (exact specs) and modelled ceilings
 
 | role                 | machine              | CPU                                   | mem    | network                          | SIMD     |

@@ -93,6 +93,11 @@ class IFdb {
 	// read_intents concatenates the 16-byte intents in [mlo, mhi]. Proven routing: tools/aoi/intent_route_test.
 	virtual bool commit_intents(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) = 0;
 	virtual bool read_intents(uint32_t mlo, uint32_t mhi, std::string &out) = 0;
+	// Full 40-byte rows keyed by Morton cell ("crow", mcell, id), for the territorial coarse read: a process writes
+	// only its own players (commit_crows) and reads one tile grown by the halo as its exact Morton intervals
+	// (read_crows_box, z_box_scan -> z_bigmin). Replaces the whole-world read when --territory-mp is on.
+	virtual bool commit_crows(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) = 0;
+	virtual bool read_crows_box(uint32_t xlo, uint32_t xhi, uint32_t ylo, uint32_t yhi, std::string &out) = 0;
 	// Shared counters, read through either driver.
 	std::atomic<uint64_t> commits{0}, failures{0}, rows{0}, colour_conflicts{0};
 	// Fault lanes. retries: errors retried; gave_up: commits abandoned after retries (rows lost); timeouts: commits
@@ -131,6 +136,8 @@ class FdbLayer : public IFdb {
 	bool read_prows(std::string &out) override;
 	bool commit_intents(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) override;
 	bool read_intents(uint32_t mlo, uint32_t mhi, std::string &out) override;
+	bool commit_crows(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) override;
+	bool read_crows_box(uint32_t xlo, uint32_t xhi, uint32_t ylo, uint32_t yhi, std::string &out) override;
 
   private:
 	FDB_database *db_ = nullptr;

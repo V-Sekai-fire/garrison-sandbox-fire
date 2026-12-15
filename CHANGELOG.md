@@ -7,6 +7,23 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Spike 002 resolved (the bot connects, so a result relay is mandatory); territory read built (2026-12-14)
+
+Resolved RFD66606-6010 spike 002 (the highest-risk unknown) by evidence, and
+built the territorial coarse read behind --territory-mp. The load generator
+connects its UDP socket to one server port (crates/bot/src/shard.rs:
+s.connect(addr)), so a connected socket's kernel drops datagrams from any other
+source -- a territory process CANNOT send a player that connected to a
+different process's port. Direct cross-process send is impossible; the
+connection owner must send, and the result must relay back to it through FDB,
+keyed by connection-owner so each process reads its scattered players' views in
+one range. docs/evidence/2026-12-14-spike002-bot-connects.md records it. Also
+built (behind the flag): full rows keyed by Morton cell (commit_crows) and the
+coarse tile+halo read (read_crows_box, z_box_scan) replacing the whole-world
+read in step_mp. Still WIP -- territorial sim from intents and the
+connection-owner result relay are the remaining pieces; single-process and
+plain nproc unchanged.
+
 ## The intent stream wired into the server (routes, but additive until it replaces the read) (2026-12-14)
 
 First server slice of the N-dual-role build (behind --territory-mp, default

@@ -7,6 +7,7 @@
 // into main behind a flag. inject_every / no_retry drive the fault lanes exactly as the real driver's knobs do.
 #pragma once
 #include "fdb_layer.hpp"
+#include "z_box_scan.hpp"
 #include <logicstore/StoreTuple.h>
 #include <cstring>
 #include <map>
@@ -90,6 +91,22 @@ class SimFdb : public IFdb {
 	}
 	bool read_intents(uint32_t mlo, uint32_t mhi, std::string &out) override {
 		return cat(tuple_key("intent", mlo), tuple_key("intent", (int64_t)mhi + 1), out);
+	}
+	bool commit_crows(const std::vector<std::pair<uint32_t, const uint8_t *>> &sets, const std::vector<std::pair<uint32_t, uint32_t>> &clears) override {
+		std::lock_guard<std::mutex> g(m_);
+		ver_++;
+		for (const auto &[mcell, row] : sets) { uint32_t id; std::memcpy(&id, row, 4); kv_[tuple_key2("crow", mcell, id)] = std::string((const char *)row, 40); }
+		for (const auto &[mcell, id] : clears) kv_.erase(tuple_key2("crow", mcell, id));
+		commits++; rows += sets.size(); return true;
+	}
+	bool read_crows_box(uint32_t xlo, uint32_t xhi, uint32_t ylo, uint32_t yhi, std::string &out) override {
+		std::lock_guard<std::mutex> g(m_);
+		out.clear();
+		zbox::intervals(xlo, xhi, ylo, yhi, [&](uint32_t a, uint32_t c) {
+			for (auto it = kv_.lower_bound(tuple_key("crow", a)); it != kv_.end() && it->first < tuple_key("crow", (int64_t)c + 1); ++it)
+				if (it->second.size() == 40) out += it->second;
+		});
+		return true;
 	}
 
   private:

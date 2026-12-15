@@ -1716,6 +1716,15 @@ void World::step_mp() {
 			intent_sent++;
 		}
 		fdb_.commit_intents(isets, iclears);
+		// Also publish our players' full rows keyed by Morton cell, for peers' coarse territory+halo read.
+		static std::vector<std::pair<uint32_t, const uint8_t *>> csets;
+		csets.clear(); csets.reserve(isets.size());
+		for (size_t i = 0; i < alive_.size(); i++) {
+			if (!alive_[i] || !players_[i]) continue;
+			auto [cx, cy] = cell_xy(xs_[i], ys_[i]);
+			csets.push_back({morton(cx, cy), pend_rec_[i].data()});
+		}
+		fdb_.commit_crows(csets, iclears); // same vacated-cell clears as the intents
 	}
 	// Two-phase barrier so every process reads the same tick. Phase 1: wait until all have published this tick, so
 	// the union read sees it whole and no later tick exists yet (no process publishes tick+1 until phase 2 clears).
@@ -1802,7 +1811,23 @@ void World::read_union() {
 	auto t0 = std::chrono::steady_clock::now();
 	if (ghost_tick_.size() < alive_.size()) ghost_tick_.resize(alive_.size(), 0);
 	std::string buf;
-	if (fdb_.read_prows(buf)) { // the per-player row space: one current row a player, every process's (no braid artifacts)
+	bool got;
+	if (territory_mp_) {
+		// Replace the whole-world read with this process's spatial tile grown by the 160-unit halo, read as exact
+		// Morton intervals from the cell-keyed crow space (one getRange a interval). Tile: P processes tile the world
+		// in a sqrt(P) x sqrt(P) grid of cells; proc_ owns tile (tx,ty). Over-reads nothing outside the tile+halo.
+		int side = 1; while (side * side < nproc_) side++;      // sqrt(P) rounded up
+		int tx = proc_ % side, ty = proc_ / side;
+		uint32_t tilec = (uint32_t)((GRID + side - 1) / side);  // cells a tile edge
+		auto cc = [](long k){ return (uint32_t)std::min(std::max(k, 0L), (long)GRID - 1); };
+		uint32_t halo = 7;                                       // 160 units / 25-unit cells
+		uint32_t xlo = cc((long)tx * tilec - halo), xhi = cc((long)(tx + 1) * tilec - 1 + halo);
+		uint32_t ylo = cc((long)ty * tilec - halo), yhi = cc((long)(ty + 1) * tilec - 1 + halo);
+		got = fdb_.read_crows_box(xlo, xhi, ylo, yhi, buf);
+	} else {
+		got = fdb_.read_prows(buf);
+	}
+	if (got) { // the per-player row space: one current row a player, every process's (no braid artifacts)
 		std::unordered_map<uint32_t, const uint8_t *> newest; // the newest copy of each id (crossings/dups may leave two)
 		for (size_t o = 0; o + 40 <= buf.size(); o += 40) {
 			uint32_t id, wt;

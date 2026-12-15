@@ -44,6 +44,24 @@ Per-process read tracks `N/P + H`, flat as a fraction of `N` across the 14x
 scale-up -- `O(N/P)` a process, `O(N)` total. The 3D form holds the same
 (octree, #144): flat `1.02x` across `P = 8..512`.
 
+## Big-O and players together (8-vCPU box)
+
+| design                      | read a vCPU/shard | total CPU order | players (status)                       |
+| --------------------------- | ----------------- | --------------- | -------------------------------------- |
+| single process (today)      | `O(N)` whole-world| `O(N)` on 8 vCPU| ~9,000 box (modelled); 6,500 GitHub, 10,000 dev `--sim` (measured) |
+| naive multi-proc, whole read| `O(N)` a shard    | `O(N*P)`        | **0** (measured, barrier cascade, #147)|
+| territorial, CSG phased halo| `O(N/P + halo)`   | `O(N)` total    | unmeasured; ceiling = NIC ~22,750 (#147 to confirm) |
+| leaders (reference)         | shrunk rows, in-mem| `O(N)`         | 15,000-22,000 (official)               |
+| stage 1 gate                | --                | --              | **13,000** (we do not pass yet)        |
+
+The player column is the point: `O(N/P)` per shard lowers the read-work
+3.8-7.3x, but on 8 shared vCPU that is a throughput lift, not a core multiply
+-- so the territorial player count is **unmeasured** and bounded above by the
+NIC (~22,750). Single-process is `O(N)`, measured ~9,000 (box) / 6,500 (CI) /
+10,000 (dev sim); naive multi-proc measured 0. Only a live territorial run
+(#147) turns the `O(N/P)` read reduction into a real player number between
+9,000 and the NIC.
+
 ## The machines (exact specs) and modelled ceilings
 
 | role                 | machine              | CPU                                   | mem    | network                          | SIMD     |

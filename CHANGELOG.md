@@ -7,22 +7,24 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
-## Capstone: the proven math composes into one territorial system (MicroC on SimFdb) (2026-12-15)
+## Capstone at scale with the proven BVH + Lean read; octree is scale-invariant (2026-12-15)
 
-Capstone: all the proven math composed into one running territorial system on
-the FDB simulator, driven by the MicroC kernel.
-tools/spike/territory_capstone_test.cpp ties together, over 8 ticks of a moving
-crowd (1600 players, 8 processes): the Morton/octree territory partition
-(#144), intent routing by cell (#133), the BOUNDED tile+halo read via
-read_crows_box (#106 BIGMIN / #114 z_box_scan, the O(N/P) read #113 -- not the
-whole world), the territorial move+AOI view by the MicroC kernel tt_tick (#142)
-with fixed delay D=1 (#134), and the result relay keyed by connection owner
-(#139). Every tick it asserts both correctness -- each player's AOI view (built
-by the kernel from the bounded read) matches an all-pairs brute force on the
-committed snapshot, 12800 checks -- and linearity -- each process's read is
-bounded by its tile+halo, O(N/P), not N. Planted a whole-world read: 72
-process-reads exceed the bound, caught. The pieces compose; the lean CI job
-runs it.
+Capstone rebuilt to use our PROVEN components, not hand-rolled brute force (a
+reviewer caught the earlier version re-deriving at a made-up scale): each
+process reads its tile + 7-cell halo via read_crows_box -- the Lean z_bigmin
+exact-interval read (GarrisonZRange.lean / bv_decide, #106/#114) -- and answers
+each owned player's AOI with the predictive BVH (server/src/morton_tree.hpp,
+the 2D port of contract-spatial-oracle's predictive_bvh, take/skip/split box
+query), at the real game scale (GRID 400, CELL 25, AOI 150, halo 7) that #128
+proved covers the AOI with 0 misses. tools/spike/territory_capstone_test.cpp
+composes these on the FDB simulator and holds AT SCALE: N=22000 players, P=16
+processes -- views correct via the BVH over the bounded read, per-process read
+1671 vs N=22000 (O(N/P), a 13x reduction), plant (whole-world read) caught.
+Scale invariance (hair to solar system): the octree/Morton partition and the
+O(N/P) bound are defined on the hierarchy, not a fixed cell size, so they hold
+at any depth; spanning the full dynamic range needs deep (64-bit) Morton codes
+/ nested frames, with GarrisonZRange proving the 16-bit band that extends. The
+lean CI job runs it.
 
 ## The territorial view grows the 150/155 hysteresis (2026-12-15)
 

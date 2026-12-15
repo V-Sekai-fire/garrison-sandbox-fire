@@ -7,6 +7,23 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## A working territorial tick in MicroC on the FDB simulator (Gall's law seed) (2026-12-15)
+
+Gall's law: the complex territorial tick grows from a simple one that works.
+tools/spike/territory_tick.c is that seed -- the territorial tick as a MicroC
+kernel (fixed arrays, no allocation, deterministic, the style of the Trust-Lean
+kernels): given a process's tile players and their move intents and the
+tile+halo neighbours, it views each tile player's AOI on the committed snapshot
+then advances it one step (view-then-move, the fixed-delay rule).
+tools/spike/territory_tick_test.cpp hooks it to the FDB simulator through the
+real bus: 2000 players, 8 territory processes, one SimFdb -- each connection
+owner writes intents + rows, each territory owner runs the kernel on its tile
+and relays the views, each connection owner reads them back. Verified against
+all-pairs brute force: every player moved and AOI-viewed correctly. Planted a
+wrong AOI radius: 1221 views diverge, caught. A small working territorial
+system, provable and simulator-tested -- the foundation the server tick evolves
+toward, not a big-bang rewrite. The lean CI job builds and runs it.
+
 ## The territorial tick is a reuse, not a rewrite: the build recipe (2026-12-15)
 
 Recorded the territorial-tick build recipe

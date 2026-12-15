@@ -456,6 +456,9 @@ jobs:
             c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined tools/aoi/strong_scaling_test.cpp -o "$RUNNER_TEMP/strong_scaling_test"
             "$RUNNER_TEMP/strong_scaling_test"
             "$RUNNER_TEMP/strong_scaling_test" plant
+            c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined tools/aoi/capacity_scaling_test.cpp -o "$RUNNER_TEMP/capacity_scaling_test"
+            "$RUNNER_TEMP/capacity_scaling_test"
+            "$RUNNER_TEMP/capacity_scaling_test" plant
             c++ -std=c++20 -O2 -Wall -Werror -fsanitize=address,undefined tools/spike/sim_fdb.cpp -o "$RUNNER_TEMP/sim_fdb"
             "$RUNNER_TEMP/sim_fdb"
             "$RUNNER_TEMP/sim_fdb" plant

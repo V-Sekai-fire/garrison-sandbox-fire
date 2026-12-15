@@ -7,18 +7,18 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
-## The smallest scaling demonstration: N=400, 7x at P=8 (2026-12-15)
+## Capacity scaling: N = per-core budget x cores (O(N/P) x P) (2026-12-15)
 
-The smallest number that demonstrates scaling (not the winner): strong scaling,
-fix N and split into P octree tiles, measure per-process work (tile players +
-the 160-unit halo shell). tools/aoi/strong_scaling_test.cpp shows it is clean
-at N=400 -- per-process work drops 400, 216, 108, 57 at P=1,2,4,8, a 7.0x
-reduction at P=8 (ideal 8x; the gap is the halo shell), and the 7x slope is
-identical up to 1600. So the O(N/P) slope is demonstrable at tiny scale, no
-13k/22k needed. Planted no-partition (every process reads the whole world):
-per-process work flat in P, 0.9x speedup, caught. Offline, no server change;
-the lean CI job runs it. (This is the scaling geometry, not a live conformant
-run -- that still needs the territorial tick wired, #147.)
+Correcting the scaling framing (a reviewer: it is O(N/P) x cores, not speedup):
+capacity scaling. Fix the per-core budget rho -- the players a single core
+handles in its duty -- and total capacity N = rho x P grows LINEARLY with
+cores. tools/aoi/capacity_scaling_test.cpp: at rho=200 players a core, adding a
+core adds ~200 players (N = 200,400,800,1600,3200 at P=1,2,4,8,16); per-core
+work stays ~rho (<=1.36x through P=16, the only sublinearity the fixed halo
+shell). Planted whole-world read: per-core work = total N, grows 16x with cores
+at P=16 -- capacity does NOT scale, caught. So cores multiply capacity (O(N/P)
+a core x P cores = N). Offline, no server change; the lean CI job runs it.
+Still the scaling geometry, not a live conformant run (#147).
 
 ## Frontier: plain multi-process scores 0; the territorial tick is mandatory to pass (2026-12-15)
 

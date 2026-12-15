@@ -1,12 +1,12 @@
 // The gold check (docs/CORE.md "What every player sees"): every player sees every
 // player the rules say they see, and nobody beyond 155.5 units, at the exact
 // position. gold_feed reads items.c's items as a balanced tree (the shape of
-// std/shrubbery.vsrel's lex_feed) and gives one event a violation, [] otherwise.
+// std/shrubbery.gdrel's lex_feed) and gives one event a violation, [] otherwise.
 // The verdicts are truth-table relations, so they run backwards too: given an
 // item's positions, gold_vis(item, [#'near_missed, ...]) finds the sent flags
 // that break the rule (the planted items come from the rule itself).
 // Distances are one-way arithmetic (math/sub, math/mul): positions are ground.
-// Numbers are floats: vsrel's arithmetic does not mix ints and floats.
+// Numbers are floats: gdrel's arithmetic does not mix ints and floats.
 
 relation not1(x, r):
   any

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The gold check of a captured run: every piece of items through gold.vsrel's
-# gold_feed on the native vsrel runtime; prints each kind of violation and exits
+# The gold check of a captured run: every piece of items through gold.gdrel's
+# gold_feed on the native gdrel runtime; prints each kind of violation and exits
 # 1 if there is any, or if a piece gave no answer or ran out of heap.
-# Usage: check.sh <vsrel build dir> <pieces dir> [jobs]
+# Usage: check.sh <gdrel build dir> <pieces dir> [jobs]
 set -u
 B=$1 P=$2 J=${3:-$(nproc)}
 D=$(cd "$(dirname "$0")" && pwd)
@@ -10,8 +10,8 @@ W=$(mktemp -d)
 export B D W
 piece() {
 	n=$(basename "$1" .tree)
-	{ cat "$D/gold.vsrel"; printf '\nsolve (q):\n  gold_feed(%s, q)\n' "$(cat "$1")"; } >"$W/$n.vsrel"
-	"$B/vsrel_to_json" "$W/$n.vsrel" "$W/$n.json" && "$B/vkrc" "$W/$n.json" "$W/$n.vkr" &&
+	{ cat "$D/gold.gdrel"; printf '\nsolve (q):\n  gold_feed(%s, q)\n' "$(cat "$1")"; } >"$W/$n.gdrel"
+	"$B/gdrel_to_json" "$W/$n.gdrel" "$W/$n.json" && "$B/vkrc" "$W/$n.json" "$W/$n.vkr" &&
 		"$B/vkr_native" "$W/$n.vkr" >"$W/$n.out" 2>&1
 	if grep -q '^!' "$W/$n.out" 2>/dev/null || ! grep -q '^--$' "$W/$n.out" 2>/dev/null; then echo "INCOMPLETE $n"; fi
 	grep -o -E "\((near_missed|far_missed|beyond|inexact) [0-9]+ [0-9]+ [0-9]+\)" "$W/$n.out" 2>/dev/null || true

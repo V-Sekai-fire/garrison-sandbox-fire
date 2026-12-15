@@ -1,5 +1,5 @@
 // The gold check's feed items, from decoded facts (decode.c), in pieces of
-// balanced trees for gold.vsrel's gold_feed (the shape of std/shrubbery.vsrel's
+// balanced trees for gold.gdrel's gold_feed (the shape of std/shrubbery.gdrel's
 // lex_feed: [#'pair, left, right] over items, so each tabled call stays small).
 // Usage: items <facts.txt> <out-dir> <items a piece> [every]
 //   every: keep only the pairs whose last tick e, and the records whose tick t, is a multiple of it (default 1,
@@ -14,7 +14,7 @@
 //   [#'recn, t, o, b, sx, sy, ox, oy, go, bx, by, gb]
 //      the same when o's or b's own position at t is missing: the nearest known
 //      ones, go and gb ticks away (a player moves at most 5 units a tick).
-// The rule itself, which pairs must be seen and how often, is gold.vsrel's.
+// The rule itself, which pairs must be seen and how often, is gold.gdrel's.
 #define _POSIX_C_SOURCE 200809L // strdup
 #include <stdint.h>
 #include <stdio.h>

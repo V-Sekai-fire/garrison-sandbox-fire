@@ -7,6 +7,20 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Migrate the logic language vsrel -> gdrel; delete vsrel (2026-12-15)
+
+The relational logic language renamed vsrel to gdrel (vsrel source -> AST ->
+gdrel compiler; hidama-logic-language 02cc2b4). Pulled the new language and
+migrated garrison off vsrel: the flake input bumped, the vsrel package and
+vsrel_to_json tool renamed to gdrel / gdrel_to_json (compiler now
+relations/compiler/gdrel.cpp, -DGDREL_MAIN), the 27 .vsrel source files renamed
+to .gdrel, and every reference in the gold, braid, aoi and capacity tools and
+the CI (conformance, cachix) updated. Verified under the new compiler: the
+braid check passes end to end (chain/cycle/swap/planted lanes), the gold
+program compiles (gdrel_to_json + vkrc). The parked aoi sub-sim (tools/aoi, not
+in CI) uses a construct the new compiler rejects and needs a syntax follow-up;
+it does not gate anything. vsrel is gone.
+
 ## The FDB bus verified end to end on SimFdb (the cheat code) (2026-12-14)
 
 The SimFdb cheat code applied to the real FDB bus:

@@ -7,6 +7,24 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Literature check: our design is the SOTA composition; the win is the constant (2026-12-15)
+
+Web-searched the interest-management / DVE literature against our design
+(docs/evidence/2026-12-15-sota-can-we-do-better.md): our composition is the
+published SOTA -- aura/nimbus focus (Benford-Greenhalgh), the lightcone halo =
+Predicted Area of Influence (Newcastle predictive IM, aura grown by
+max_speed*ft, exactly our AOI_KEEP+max_speed*D), interest management + dead
+reckoning (DS-RT), and the two-level hierarchical weak-consistency architecture
+(our gateway/sim + FDB). The ideas beyond it do not apply under the rules:
+Dyconits bounded-inconsistency relaxes consistency (the challenge scores
+byte-exact visibility); Servo/MetaPaper scale by adding machines/functions
+(one-box rule). MetaPaper's datapoint -- tick MVEs stall ~800 because entity
+processing cannot be parallelised horizontally -- is why Minecraft-class worlds
+cap low while Garrison reaches 15-22k: tiny per-entity work. The honest answer
+to 'can we do better?': not in the order within the rules; better lives in the
+constant c (dead reckoning, 192-byte rows, AVX-512) and delta/bytes -- the same
+frontier the O(delta) and duty-cycle analyses reach.
+
 ## The growth table: inputs to Big-O, per tick (2026-12-15)
 
 docs/evidence/2026-12-15-bigo-growth.md tabulates how the inputs (N players, P

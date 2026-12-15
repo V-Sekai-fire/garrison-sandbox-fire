@@ -7,6 +7,18 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Reduce mass: drop two subsumed sim tests + CI dedup + md fix (2026-12-15)
+
+Reduce mass: delete two subsumed sim tests --
+tools/spike/territory_linear_test.cpp (bounded tile+halo read, subsumed by
+territory_capstone_test which does the bounded read + correctness over ticks)
+and tools/spike/sim_fdb_iface_test.cpp (SimFdb round-trip, subsumed by
+territory_bus_test + the sim_fdb_compile guard) -- and their lean CI steps,
+plus the stale duplicate capstone build line left by the union-merge. Also fix
+the scaling-theory doc's markdown (blank-line-around-list, a wrapped
+plus-bullet, table alignment) that slipped onto main. Keeps every distinct
+proof and all seed-corn theory; removes only redundant/unused mass.
+
 ## Capstone at scale with the proven BVH + Lean read; octree is scale-invariant (2026-12-15)
 
 Capstone rebuilt to use our PROVEN components, not hand-rolled brute force (a

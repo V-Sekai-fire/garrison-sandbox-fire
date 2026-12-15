@@ -9,6 +9,7 @@ extern "C" {
 }
 #undef restrict
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1692,6 +1693,39 @@ void World::step_mp() {
 		if (alive_[i] && players_[i]) prow_rows_.push_back({ids_[i], pend_rec_[i].data()});
 	fdb_.commit_prows(proc_, tick, prow_rows_, prow_gone_);
 	prow_gone_.clear();
+	if (territory_mp_) {
+		// Intent stream (RFD66606-6010, proven routing tools/aoi/intent_route_test): write each of our players'
+		// intents to FDB keyed by the TERRITORY its position falls in, so the process owning that territory can read
+		// it. The intent is 16 bytes: id (4) + x (4) + y (4) + move_seq (4). Clear the key a player vacated on a
+		// cell crossing. This is the transport->sim hop; sim-ownership handoff is the next slice.
+		static std::vector<std::pair<uint32_t, const uint8_t *>> isets;
+		static std::vector<std::pair<uint32_t, uint32_t>> iclears;
+		static std::vector<std::array<uint8_t, 16>> ibuf;
+		isets.clear(); iclears.clear(); ibuf.clear(); ibuf.reserve(alive_.size());
+		for (size_t i = 0; i < alive_.size(); i++) {
+			if (!alive_[i] || !players_[i]) continue;
+			auto [cx, cy] = cell_xy(xs_[i], ys_[i]);
+			uint32_t nc = morton(cx, cy), id = ids_[i];
+			std::array<uint8_t, 16> b{};
+			std::memcpy(&b[0], &id, 4); std::memcpy(&b[4], &xs_[i], 4); std::memcpy(&b[8], &ys_[i], 4); std::memcpy(&b[12], &move_seq_[i], 4);
+			ibuf.push_back(b);
+			isets.push_back({nc, ibuf.back().data()});
+			auto it = intent_cell_.find(id);
+			if (it != intent_cell_.end() && it->second != nc) iclears.push_back({it->second, id});
+			intent_cell_[id] = nc;
+			intent_sent++;
+		}
+		fdb_.commit_intents(isets, iclears);
+		// Also publish our players' full rows keyed by Morton cell, for peers' coarse territory+halo read.
+		static std::vector<std::pair<uint32_t, const uint8_t *>> csets;
+		csets.clear(); csets.reserve(isets.size());
+		for (size_t i = 0; i < alive_.size(); i++) {
+			if (!alive_[i] || !players_[i]) continue;
+			auto [cx, cy] = cell_xy(xs_[i], ys_[i]);
+			csets.push_back({morton(cx, cy), pend_rec_[i].data()});
+		}
+		fdb_.commit_crows(csets, iclears); // same vacated-cell clears as the intents
+	}
 	// Two-phase barrier so every process reads the same tick. Phase 1: wait until all have published this tick, so
 	// the union read sees it whole and no later tick exists yet (no process publishes tick+1 until phase 2 clears).
 	int64_t end = Udp::now_ns() + 45'000'000LL; // the tick's slack; a stalled peer must not hang the others forever
@@ -1700,6 +1734,23 @@ void World::step_mp() {
 		std::this_thread::sleep_for(std::chrono::microseconds(50));
 	}
 	read_union();              // the other processes' players, as ghosts
+	if (territory_mp_) {
+		// Read our contiguous territory-cell range of intents (one range, the coarse read) and verify every intent
+		// we receive falls in our territory -- the routing correctness (intent_route_test) on the real FDB path.
+		uint32_t mlo = (uint32_t)((uint64_t)proc_ * MCELLS / nproc_);
+		uint32_t mhi = (uint32_t)((uint64_t)(proc_ + 1) * MCELLS / nproc_) - 1;
+		std::string ibuf;
+		if (fdb_.read_intents(mlo, mhi, ibuf)) {
+			for (size_t o = 0; o + 16 <= ibuf.size(); o += 16) {
+				float ix, iy;
+				std::memcpy(&ix, &ibuf[o + 4], 4); std::memcpy(&iy, &ibuf[o + 8], 4);
+				auto [cx, cy] = cell_xy(ix, iy);
+				uint32_t mc = morton(cx, cy);
+				intent_recv++;
+				if (mc < mlo || mc > mhi) intent_misroute++; // must be in our territory by construction
+			}
+		}
+	}
 	// Phase 2: mark this tick read and wait for all, so no process races ahead and commits tick+1 into a peer's read.
 	fdb_.set_read_bar(proc_, tick);
 	end = Udp::now_ns() + 45'000'000LL;
@@ -1760,7 +1811,23 @@ void World::read_union() {
 	auto t0 = std::chrono::steady_clock::now();
 	if (ghost_tick_.size() < alive_.size()) ghost_tick_.resize(alive_.size(), 0);
 	std::string buf;
-	if (fdb_.read_prows(buf)) { // the per-player row space: one current row a player, every process's (no braid artifacts)
+	bool got;
+	if (territory_mp_) {
+		// Replace the whole-world read with this process's spatial tile grown by the 160-unit halo, read as exact
+		// Morton intervals from the cell-keyed crow space (one getRange a interval). Tile: P processes tile the world
+		// in a sqrt(P) x sqrt(P) grid of cells; proc_ owns tile (tx,ty). Over-reads nothing outside the tile+halo.
+		int side = 1; while (side * side < nproc_) side++;      // sqrt(P) rounded up
+		int tx = proc_ % side, ty = proc_ / side;
+		uint32_t tilec = (uint32_t)((GRID + side - 1) / side);  // cells a tile edge
+		auto cc = [](long k){ return (uint32_t)std::min(std::max(k, 0L), (long)GRID - 1); };
+		uint32_t halo = 7;                                       // 160 units / 25-unit cells
+		uint32_t xlo = cc((long)tx * tilec - halo), xhi = cc((long)(tx + 1) * tilec - 1 + halo);
+		uint32_t ylo = cc((long)ty * tilec - halo), yhi = cc((long)(ty + 1) * tilec - 1 + halo);
+		got = fdb_.read_crows_box(xlo, xhi, ylo, yhi, buf);
+	} else {
+		got = fdb_.read_prows(buf);
+	}
+	if (got) { // the per-player row space: one current row a player, every process's (no braid artifacts)
 		std::unordered_map<uint32_t, const uint8_t *> newest; // the newest copy of each id (crossings/dups may leave two)
 		for (size_t o = 0; o + 40 <= buf.size(); o += 40) {
 			uint32_t id, wt;

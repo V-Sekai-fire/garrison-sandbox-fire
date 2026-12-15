@@ -130,6 +130,7 @@ int main(int argc, char **argv) {
 	        plant ? ", PLANTED shared row" : "");
 	World w(seed, std::move(map), udp, fdb, pool, blocks, reach, plant);
 	w.proc_ = proc;
+	w.territory_mp_ = atoi(arg(argc, argv, "--territory-mp", "0")) != 0; // step 10b: route intents to territory processes
 	w.nproc_ = nproc;
 	w.audit_ = atoi(arg(argc, argv, "--audit", "0"));
 	fdb.inject_every = atoi(arg(argc, argv, "--inject-fail", "0"));

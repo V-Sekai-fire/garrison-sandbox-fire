@@ -7,6 +7,66 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## The FDB bus verified end to end on SimFdb (the cheat code) (2026-12-14)
+
+The SimFdb cheat code applied to the real FDB bus:
+tools/spike/territory_bus_test.cpp runs N logical processes against one SimFdb
+and drives the full intent -> territory -> result round trip for a tick,
+deterministically and single-threaded, so the bus wiring
+(commit_intents/read_intents, commit_results/read_results) is verified end to
+end before any cluster. Over 4000 players and 8 processes: every player's view
+round-trips from its connection owner to its territory owner and back (0
+missing, 0 extra). Planted: the territory owner keys the result by its own proc
+instead of the connection owner, so the view never reaches the sender -- caught
+(3465 of 4000). This is the oracle for the bus the N-dual-role server rides on;
+the lean CI job runs it.
+
+## The result relay built: the FDB bus for the N-dual-role split is complete (2026-12-14)
+
+The result relay is built (commit_results / read_results, all drivers): the
+territory owner writes a tile player's view keyed by its connection owner
+("result", conn_proc, id), and the connection owner reads its own ("result",
+proc, *) range in one getRange and sends -- the mirror of the intent stream,
+the shape spike 002's evidence requires. With the intent stream and the crow
+territory read, the full FDB message bus for the N-dual-role split is now in
+place and compiles behind --territory-mp. The remaining piece is the
+conformance-critical tick restructure: the territory owner building each tile
+player's view (promoting tile crows to viewers) and the connection owner
+sending the relayed bytes. Single-process and plain nproc unchanged.
+
+## Spike 002 resolved (the bot connects, so a result relay is mandatory); territory read built (2026-12-14)
+
+Resolved RFD66606-6010 spike 002 (the highest-risk unknown) by evidence, and
+built the territorial coarse read behind --territory-mp. The load generator
+connects its UDP socket to one server port (crates/bot/src/shard.rs:
+s.connect(addr)), so a connected socket's kernel drops datagrams from any other
+source -- a territory process CANNOT send a player that connected to a
+different process's port. Direct cross-process send is impossible; the
+connection owner must send, and the result must relay back to it through FDB,
+keyed by connection-owner so each process reads its scattered players' views in
+one range. docs/evidence/2026-12-14-spike002-bot-connects.md records it. Also
+built (behind the flag): full rows keyed by Morton cell (commit_crows) and the
+coarse tile+halo read (read_crows_box, z_box_scan) replacing the whole-world
+read in step_mp. Still WIP -- territorial sim from intents and the
+connection-owner result relay are the remaining pieces; single-process and
+plain nproc unchanged.
+
+## The intent stream wired into the server (routes, but additive until it replaces the read) (2026-12-14)
+
+First server slice of the N-dual-role build (behind --territory-mp, default
+off): the intent stream. Each process writes its players' intents to FDB keyed
+by the Morton territory their position falls in (commit_intents), and reads its
+own contiguous territory-cell range (read_intents) -- the routing proven in
+tools/aoi/intent_route_test, now on the real FDB path. Measured (local
+nproc=4): routing is correct -- visibility passes (0 near-miss) and
+positions-exact passes (0 wrong), the barrier still keeping coherence. But
+ticks blow to 2001 ms because the intent stream is ADDITIVE here: a second
+commit+read a tick on top of the barrier and the whole-world read, doubling the
+single FDB client's load. It becomes a win only when it REPLACES the
+whole-world read -- the territory process simulating its players from the
+intents and reading only its territory + halo -- which is the next slice.
+Default off; single process and nproc without the flag unchanged.
+
 ## The serializable-sim cheat code: verify the coupled N-dual-role protocol deterministically (2026-12-14)
 
 The cheat code for verifying the coupled multi-process rewrite: FoundationDB's

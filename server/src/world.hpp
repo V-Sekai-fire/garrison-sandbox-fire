@@ -86,6 +86,9 @@ class World : public NetHandler {
 	bool plant_unflushed_ = false; // planted defect: one tick thread never flushes its send queue (tools/lanes)
 	bool world_from_fdb_ = false; // step 10a: read the whole world back from FDB each tick and check it against memory
 	double world_ms = 0; // ms a tick spent reading the world from FDB
+	bool territory_mp_ = false;      // step 10b: route each player's intent to its Morton-territory process via FDB
+	uint64_t intent_sent = 0, intent_recv = 0, intent_misroute = 0;
+	std::unordered_map<uint32_t, uint32_t> intent_cell_; // id -> last territory cell its intent was written under
 	uint64_t world_miss = 0; // rows from FDB that did not match memory (must be 0 with one process)
 	bool split_pair(uint32_t a, uint32_t b) const {
 		uint64_t lo = a < b ? a : b, hi = a < b ? b : a, z = (lo << 32 | hi) * 0x9E3779B97F4A7C15ull;

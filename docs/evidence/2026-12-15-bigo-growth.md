@@ -94,6 +94,28 @@ This is the frontier lever: lower `delta` (keyframe only on real trajectory
 change, not every tick) and the row bytes, and the order drops from O(N) to
 O(delta). It supersedes the "Omega(N) lower bound" stated above.
 
+## Where interpolation lives: the gateway keyframes the intents
+
+The gateway/sim split (spike 002: the gateway owns the connection and is the
+only one that can send a client; the sim owns the territory) puts the makima
+interpolation in the GATEWAY, on both sides:
+
+- incoming: the gateway receives the client's raw per-tick input and emits a
+  keyframe intent to the sim only when the trajectory changes (a keypoint) --
+  so the sim's input is `delta`, not `N` packets a tick. The gateway absorbs the
+  per-client per-tick I/O (it is I/O-bound, with spare CPU);
+- outgoing: the gateway reads the sim's keyframe state for its players' AOI and
+  makima-extrapolates it to the client's render tick, so the client gets smooth
+  motion from sparse keyframes without the sim sending per-tick state.
+
+So the sim is the CPU-bound keypoint engine at `O(delta/P)`, and the gateway is
+the I/O-bound interpolator that keyframes intents in and predicts state out. The
+queuing headroom then applies to the sim's low-rate keypoint stream (`lambda =
+delta`), while the gateway smooths the high-rate client I/O -- the two burst
+profiles are handled where each is cheap. "The gateway gives interpolated
+intents" is exactly this: it is the makima boundary between the per-tick client
+world and the per-keypoint authoritative sim.
+
 ## Queuing headroom: size for peak delta, not mean
 
 `delta` (keyframes a tick) is a bursty arrival process -- a hotspot event, a

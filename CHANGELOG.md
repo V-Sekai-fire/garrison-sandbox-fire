@@ -7,6 +7,22 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Periodic motion compresses by layer: phase manifold for gait, makima for root (2026-12-15)
+
+Checked periodic-motion compression (WalkTheDog phase manifolds, Li et al.
+SIGGRAPH 2024) against our stack
+(docs/evidence/2026-12-15-periodic-motion-compression.md). Motion splits into a
+periodic gait (pose) and an aperiodic root (trajectory), compressed
+differently: the gait by a phase manifold -- transmit (phase, frequency,
+shared-VQ amplitude index), advance the phase locally, one keyframe a gait not
+a stride -- and the root by makima dead reckoning (aperiodic, a keyframe on a
+real turn). The phase advances by makima too, so one mechanism drives both,
+making the avatar stream O(delta_gait) tiny keyframes. Applies directly to
+V-Sekai 3D avatars (skeletal, gaited) as a large pose-layer egress win atop
+position dead reckoning; does NOT apply to the Garrison 2D score, whose rows
+are aperiodic position (the root), so there the lever stays the constant c and
+row bytes (#149).
+
 ## The territorial tick is a reuse, not a rewrite: the build recipe (2026-12-15)
 
 Recorded the territorial-tick build recipe

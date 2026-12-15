@@ -62,6 +62,38 @@ NIC (~22,750). Single-process is `O(N)`, measured ~9,000 (box) / 6,500 (CI) /
 (#147) turns the `O(N/P)` read reduction into a real player number between
 9,000 and the NIC.
 
+## The real floor: O(delta), not O(N) -- dead-reckoning keypoints
+
+An earlier claim here ("touch every player every tick -> Omega(N)") was WRONG.
+With makima dead-reckoning (RFD66606-6009, "intents reliable, state as
+timeline") a player is touched only at its KEYPOINTS -- when its trajectory
+changes (a turn, stop, hit) -- not every tick. Between keyframes every reader
+PREDICTS its position from the last keyframe by makima; the owner writes nothing
+and no one re-reads it. The fixed t+1 delay makes the prediction deterministic
+and coherent across processes.
+
+So the per-tick orders are in `delta` = keyframes emitted this tick (trajectory
+churn), not N:
+
+| cost          | O(N)-every-tick (leaders, today)      | dead-reckoning keypoints          |
+| ------------- | ------------------------------------- | --------------------------------- |
+| CPU a tick    | `O(N)` (encode every row)             | `O(delta)` a tick, `O(delta/P)` a core |
+| egress a tick | `O(N*R)` full AOI state (NIC wall ~22,750) | `O(delta_visible + enters/leaves)` keyframes |
+| reader        | copy the row                          | makima-extrapolate from keyframes |
+
+For a believable crowd `delta << N` (most players coast on a straight/curved
+line between decisions), so both the CPU and the NIC bounds fall far below the
+O(N)-per-tick walls. The leaders sit at ~22,750 BECAUSE they encode and copy
+every row every tick; keyframe-on-change egress is bound by churn, not N --
+which is how you BEAT the wall, not just reach it. The makima reader
+(Predict.lean, bk_makima) reconstructs the continuous path from sparse
+keyframes; the keep/enter hysteresis (#109) and the decoherence cap bound the
+worst case.
+
+This is the frontier lever: lower `delta` (keyframe only on real trajectory
+change, not every tick) and the row bytes, and the order drops from O(N) to
+O(delta). It supersedes the "Omega(N) lower bound" stated above.
+
 ## The machines (exact specs) and modelled ceilings
 
 | role                 | machine              | CPU                                   | mem    | network                          | SIMD     |

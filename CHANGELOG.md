@@ -7,7 +7,22 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
-## Capacity scaling with the CSG phased halo: 14.2x at 16 vCPU (2026-12-15)
+## Capacity, corrected to 8 vCPU: a read-work reduction, not a core multiplier (2026-12-15)
+
+Corrected capacity to the real scored box (a reviewer: we don't have more than
+8 real cores). The c6in.2xlarge is 8 vCPU = 4 Ice Lake cores x 2 threads,
+shared between the game and FoundationDB, and single-process ALREADY uses all 8
+vCPU via its thread pool (that is how it reaches ~9,000). So the territorial
+design is NOT a 'x cores' capacity multiplier -- there are no idle cores to
+add. Its win is the per-shard WORKING-SET reduction: each shard reads and scans
+O(N/P + halo) via the CSG phased halo (#109) instead of the whole world O(N) --
+at P=8 shards a shard reads 13.6% of the world (7.3x less), at P=4 (4 game + 4
+FDB) 26.6% (3.8x less). That is a constant-factor throughput lift on fixed
+cores (smaller cache footprint, no whole-world read, no cross-core barrier),
+its magnitude to be confirmed by a live run (#147) -- NOT 8x or 14x. The
+earlier x-cores framing wrongly assumed idle cores to add;
+tools/aoi/capacity_scaling_test.cpp now states the read-work reduction bound
+and the plant is the false x-cores claim.
 
 Capacity scaling with the PROVEN CSG phased halo (#109), not a naive full box
 (a reviewer: use the CSG Morton halo). A core reads its tile and inner band

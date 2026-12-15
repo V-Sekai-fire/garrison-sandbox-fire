@@ -7,6 +7,24 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Frontier: plain multi-process scores 0; the territorial tick is mandatory to pass (2026-12-15)
+
+Frontier measurement toward stage 1: main's plain multi-process path
+(GARRISON_NPROC=8, barrier kept, whole-world read) SCORES 0 on the dev desk. At
+4,000 offered it held 0 -- the two-phase barrier cascades (tick p95 1290 ms,
+worst ~92 ms steady, 6.6% missed), only 1,159 of 4,000 connected, 87% dropped,
+and load is badly uneven across the 8 processes (peaks 23..934, not N/8). So
+the current main multi-process is non-functional, confirming by measurement
+that passing stage 1 requires the full territorial rewrite, not a config: the
+barrier must go (fixed-delay determinism #134, proven in sim) AND the
+whole-world read must become the territorial tile+halo read (#145, proven in
+sim) AND the tick must be wired to use them (unbuilt). Barrier-removal alone is
+non-conformant (99.6% visibility, positions-exact fail, measured) and the
+territory read needs the no-barrier determinism -- the pieces only pass
+together. Status: single-process ~9,000 (box, modelled; ~6,500 GitHub, ~10,000
+dev --sim), multi-process 0; stage 1 (13,000) and 22,000 remain unmet until the
+territorial tick lands and a c6in.2xlarge run confirms it.
+
 ## The 3D O(N/P) order proven: octree territories, SO(3) entities (2026-12-15)
 
 The 3D order-of-growth proof for V-Sekai (the 3D form of the merged 2D #113):

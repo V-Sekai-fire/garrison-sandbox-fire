@@ -7,6 +7,23 @@ written here before the run; each level has a planted lane that must fail, so a
 pass means the check can tell. A level with variance runs 8 seeds; regret is
 `1[s >= 1] - s/8`.
 
+## Capstone: the proven math composes into one territorial system (MicroC on SimFdb) (2026-12-15)
+
+Capstone: all the proven math composed into one running territorial system on
+the FDB simulator, driven by the MicroC kernel.
+tools/spike/territory_capstone_test.cpp ties together, over 8 ticks of a moving
+crowd (1600 players, 8 processes): the Morton/octree territory partition
+(#144), intent routing by cell (#133), the BOUNDED tile+halo read via
+read_crows_box (#106 BIGMIN / #114 z_box_scan, the O(N/P) read #113 -- not the
+whole world), the territorial move+AOI view by the MicroC kernel tt_tick (#142)
+with fixed delay D=1 (#134), and the result relay keyed by connection owner
+(#139). Every tick it asserts both correctness -- each player's AOI view (built
+by the kernel from the bounded read) matches an all-pairs brute force on the
+committed snapshot, 12800 checks -- and linearity -- each process's read is
+bounded by its tile+halo, O(N/P), not N. Planted a whole-world read: 72
+process-reads exceed the bound, caught. The pieces compose; the lean CI job
+runs it.
+
 ## The territorial view grows the 150/155 hysteresis (2026-12-15)
 
 Next Gall's-law growth of the territorial tick: the AOI view gains the 150/155

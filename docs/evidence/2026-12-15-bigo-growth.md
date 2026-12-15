@@ -121,6 +121,37 @@ ramp (GitHub 4-vCPU) and the dev desk (Ryzen, AVX2) are where it is exercised
 before the box; neither is the deploy, and both under-represent it (fewer vCPU /
 no AVX-512).
 
+## Duty cycle a core
+
+Per-core busy fraction a 50 ms tick, from the inventory's `c(N) = a + b*N` cost
+model, assuming the territorial `O(N/P)` shards evenly over the 8 cores: `duty =
+N * c(N) / (8 cores * 50 ms)`. Mean is the average tick; peak is a dense tick
+(`x1.6`). A core is over budget when peak reaches 100% (the capacity).
+
+Target entry (`c = 5.5 us @ 8,000`, half growing -- the leader-parity goal):
+
+| N      | c(N)     | duty mean | duty peak (dense) |
+| ------ | -------- | --------- | ----------------- |
+| 8,000  | 5.5 us   | 11%       | 18%               |
+| 13,000 | 7.2 us   | 23%       | 38%               |
+| 16,000 | 8.3 us   | 33%       | 53%               |
+| 22,750 | 10.6 us  | 60%       | 96%               |
+
+Current entry (`c = 10 us @ 8,000` clean-box estimate -- where we are now):
+
+| N      | c(N)     | duty mean | duty peak (dense) |
+| ------ | -------- | --------- | ----------------- |
+| 8,000  | 10 us    | 20%       | 32%               |
+| 13,000 | 13.1 us  | 43%       | 68%               |
+| 16,000 | 15 us    | 60%       | 96%  (capacity)   |
+| 22,750 | 19.2 us  | 109%      | 175% (over)       |
+
+So at today's cost a core saturates near **16,000** (peak hits 100%); at the
+target cost it is **60% mean / 96% peak at 22,750**, i.e. the cores just fit the
+NIC wall -- which is the whole point of the `5.5 us` target. The duty assumes an
+even shard; an imbalanced tile raises its owner core's duty, so the balance
+(density-weighted partition #112) is what keeps the hottest core under 100%.
+
 ## The ceiling (the other axis)
 
 CPU is `O(N)` sharded `O(N/P)`, so cores lift the player count. The remaining

@@ -1,0 +1,10 @@
+{
+  "name": "garrison-bake",
+  "private": true,
+  "description": "Bake-time tools (the baking exception to the Node blocklist): VRM (glTF 2 + MToon) to Lottie and the client's 2D paths.",
+  "type": "module",
+  "dependencies": {
+    "jpeg-js": "0.4.4",
+    "pngjs": "7.0.0"
+  }
+}

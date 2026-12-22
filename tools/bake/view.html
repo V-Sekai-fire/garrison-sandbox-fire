@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>VRM bake: internal paths and Lottie</title>
+<style>body{margin:0;background:#20242a;color:#ddd;font:14px system-ui;display:flex;gap:16px;padding:16px}figure{margin:0}canvas,#lot{width:512px;height:512px;background:#3a4048}</style>
+<figure><canvas id="c" width="512" height="512"></canvas><figcaption>internal 2D paths (canvas Path2D)</figcaption></figure>
+<figure><div id="lot"></div><figcaption>Lottie (lottie-web, viewer only)</figcaption></figure>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/bodymovin/5.12.2/lottie.min.js"></script>
+<script type="module">
+const p = await (await fetch('out/paths.json')).json();
+const g = document.getElementById('c').getContext('2d');
+for (const { f, d } of p.paths) { g.fillStyle = f; g.fill(new Path2D(d)); }
+lottie.loadAnimation({ container: document.getElementById('lot'), renderer: 'svg', loop: false, autoplay: true, path: 'out/frame.json' });
+</script>
